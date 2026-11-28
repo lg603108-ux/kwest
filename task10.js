@@ -467,7 +467,10 @@ if(!cap()||!task||task.stage!=='city')return;
 if(task.completed)return;
 if(now()-finishWrote<1500)return;   // одна запись завершения на комнату
 finishWrote=now();
-write({stage:'done',completed:true,completedAt:Date.now(),revision:(+task.revision||0)+1}).catch(function(){finishWrote=0;});
+write({stage:'done',completed:true,completedAt:Date.now(),revision:(+task.revision||0)+1}).then(function(){
+// команда дошла до финального экрана — одноразовый код доступа считается использованным
+try{if(window.__burnAccess)window.__burnAccess();}catch(e){}
+}).catch(function(){finishWrote=0;});
 }
 // ——— щит ———
 function shieldDown(e){

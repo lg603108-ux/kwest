@@ -22,6 +22,57 @@ const CODE_MIN=6;
 function normCode(v){return String(v||'').toUpperCase().replace(/[^0-9A-ZА-ЯЁ-]/g,'');}
 $('access-code').value=read('anomaly-code')||'';
 window.__accessCode=()=>normCode(($('access-code')&&$('access-code').value)||read('anomaly-code')||'');
+// ===== КОДЫ ДОСТУПА (28.11.2026) =====
+// Проверка по базе: код должен существовать и не быть использованным.
+// Одноразовый сгорает только когда команда дошла до финального экрана (решение автора):
+// техническая неполадка код не сжигает.
+const ACCESS_TEST_CODES=[['ANOMALIYA-TEST','multi'],['Y8SKQPUN','single'],['2E85HFQK','single'],['XCQ7W99B','single'],['H63NHASQ','single'],['W8ELZM89','single'],['GNTCGRS5','single'],['53NBNSEC','single'],['M3TYPYGQ','single'],['2B8A6PRL','single'],['4K6PKQ9F','single'],['QY4KYJDU','single'],['J994E9F3','single'],['84YUMKSF','single'],['8GA2APQG','single'],['T3HNVXJB','single']];
+let accessSeeded=false;
+function seedAccessCodes(){
+if(accessSeeded)return Promise.resolve();accessSeeded=true;
+try{
+const ref=firebase.database().ref('accessCodes');
+return ref.once('value').then(function(s){
+if(s.exists())return null;
+const jobs=ACCESS_TEST_CODES.map(function(pair){
+return ref.child(pair[0]).set({type:pair[1],used:false,createdAt:Date.now()}).catch(function(){});
+});
+return Promise.all(jobs);
+}).catch(function(){});
+}catch(e){return Promise.resolve();}
+}
+function verifyAccess(code,cb){
+try{
+const ready=(firebase.auth().currentUser)?Promise.resolve():firebase.auth().signInAnonymously();
+const check=function(){return firebase.database().ref('accessCodes/'+code).get();};
+ready.then(check)
+.then(function(s){
+// первый запуск: список кодов ещё не залит в базу — заливаем и проверяем снова
+if(s.exists())return s;
+return seedAccessCodes().then(function(){return new Promise(function(r){setTimeout(r,900);});}).then(check);
+})
+.then(function(s){
+const v=s&&s.val();
+if(!v){cb(false,'Код доступа не найден. Проверьте, нет ли опечатки.');return;}
+if(v.used===true){cb(false,'Этот код уже использован. Попросите у организатора новый.');return;}
+cb(true,'');
+})
+.catch(function(){cb(false,'Не удалось проверить код: проверьте интернет и попробуйте снова.');});
+}catch(e){cb(false,'Проверка кода недоступна. Обновите страницу.');}
+}
+// Сжигаем одноразовый код только на финальном экране; многоразовый не трогаем.
+window.__burnAccess=function(){
+const code=normCode(read('anomaly-code')||'');
+if(!code)return;
+try{
+const ref=firebase.database().ref('accessCodes/'+code);
+ref.once('value').then(function(s){
+const v=s.val();
+if(!v||v.type!=='single'||v.used===true)return null;
+return ref.update({used:true,usedAt:Date.now(),roomCode:(window.NET&&NET.room&&NET.room.code)||''});
+}).catch(function(){});
+}catch(e){}
+};
 function toast(s){$('toast').textContent=s;$('toast').style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>{$('toast').style.display='none';},6000);}
 function screen(id){if(current==='cinema')$('movie').pause();document.querySelectorAll('.screen').forEach(el=>el.classList.toggle('active',el.id===id));current=id;document.body.dataset.screen=id;}
 // Глушим и те звуки, что уже успели отзвучать: инструкция обороны оставалась в пуле и могла
@@ -84,7 +135,18 @@ function getPool(file){if(!pools[file]){pools[file]=Array.from({length:file==='v
 Object.values(fx).forEach(getPool);
 function sound(file,volume=.4){const pool=getPool(file);let a=pool.find(v=>v.paused||v.ended);if(!a){/* все копии уже звучат: удар не обрываем и не перезапускаем — иначе частые касания «заедают» */if(file===fx.impulse)return null;a=pool[0];}a.pause();a.currentTime=0;a.volume=volume;a.muted=muted;diagnostics.counts.sounds[file]=(diagnostics.counts.sounds[file]||0)+1;if(playing.length>40)playing=playing.filter(v=>!v.paused&&!v.ended);if(!playing.includes(a))playing.push(a);a.play().catch(e=>{report('audio-play',file,e);if(file==='v01_hits_rules.mp3')toast('Нажмите «Повторить инструкцию», чтобы включить звук.');});return a;}
 function identify(){player=$('name').value.trim()||'Игрок';store('anomaly-name',player);const c=normCode($('access-code').value);$('access-code').value=c;store('anomaly-code',c);return c;}
-$('entry').onsubmit=e=>{e.preventDefault();const code=identify();if(code&&code.length<CODE_MIN){toast('Код доступа короче, чем нужно — проверьте его');$('access-code').focus();return;}armFullscreen();$('role-name').textContent='Игрок: '+player;const fromQr=roomFromUrl();if(fromQr){screen('role');joinFromLink(fromQr);return;}screen('role');};
+$('entry').onsubmit=e=>{
+  e.preventDefault();
+  const code=identify();
+  if(!code||code.length<CODE_MIN){toast('Введите код доступа — он приходит после покупки');$('access-code').focus();return;}
+  // Код проверяем по базе: незнакомый или уже использованный не пускает дальше.
+  verifyAccess(code,function(ok,msg){
+    if(!ok){toast(msg);$('access-code').focus();return;}
+    armFullscreen();$('role-name').textContent='Игрок: '+player;
+    const fromQr=roomFromUrl();if(fromQr){screen('role');joinFromLink(fromQr);return;}
+    screen('role');
+  });
+};
 // Игрок пришёл по QR/ссылке капитана: один экран — только имя, дальше сразу в его комнату.
 // Капитан (тот, кто открыл игру без ссылки и купил её) создаёт комнату один раз.
 function roomFromUrl(){try{const m=location.search.match(/[?&]room=([a-zA-Z0-9]{4,8})/);return m?m[1].toLowerCase():'';}catch(e){return '';}}
