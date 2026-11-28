@@ -383,7 +383,8 @@ var on=!!s.val();
 if(on===offline)return;
 offline=!on;
 if(!on)showSys('Нет связи, ждём…',true,0);
-else {showSys('Связь восстановлена',false,2500);}
+// связь вернулась — просто убираем плашку, без сообщения «Связь восстановлена»
+else hideSys();
 });
 }catch(e){}
 
