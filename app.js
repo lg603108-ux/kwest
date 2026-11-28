@@ -31,14 +31,16 @@ let accessSeeded=false;
 function seedAccessCodes(){
 if(accessSeeded)return Promise.resolve();accessSeeded=true;
 try{
-const ref=firebase.database().ref('accessCodes');
-return ref.once('value').then(function(s){
-if(s.exists())return null;
+const db=firebase.database();
+// список кодов закрыт правилами: читать «всю папку» нельзя, поэтому проверяем каждый код отдельно
 const jobs=ACCESS_TEST_CODES.map(function(pair){
-return ref.child(pair[0]).set({type:pair[1],used:false,createdAt:Date.now()}).catch(function(){});
+const ref=db.ref('accessCodes/'+pair[0]);
+return ref.get().then(function(s){
+if(s.exists())return null;
+return ref.set({type:pair[1],used:false,createdAt:Date.now()});
+}).catch(function(){});
 });
 return Promise.all(jobs);
-}).catch(function(){});
 }catch(e){return Promise.resolve();}
 }
 function verifyAccess(code,cb){
