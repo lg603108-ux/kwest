@@ -139,16 +139,35 @@ function sound(file,volume=.4){const pool=getPool(file);let a=pool.find(v=>v.pau
 function identify(){player=$('name').value.trim()||'Игрок';store('anomaly-name',player);const c=normCode($('access-code').value);$('access-code').value=c;store('anomaly-code',c);return c;}
 $('entry').onsubmit=e=>{
   e.preventDefault();
+  const joinRoom=roomFromUrl();
   const code=identify();
+  const go=function(){
+    armFullscreen();$('role-name').textContent='Игрок: '+player;
+    const fromQr=roomFromUrl();if(fromQr){screen('role');joinFromLink(fromQr);return;}
+    screen('role');
+  };
+  // Игрок пришёл по QR-коду или ссылке капитана: код доступа ему не нужен, только имя.
+  if(joinRoom){go();return;}
   if(!code||code.length<CODE_MIN){toast('Введите код доступа — он приходит после покупки');$('access-code').focus();return;}
   // Код проверяем по базе: незнакомый или уже использованный не пускает дальше.
   verifyAccess(code,function(ok,msg){
     if(!ok){toast(msg);$('access-code').focus();return;}
-    armFullscreen();$('role-name').textContent='Игрок: '+player;
-    const fromQr=roomFromUrl();if(fromQr){screen('role');joinFromLink(fromQr);return;}
-    screen('role');
+    go();
   });
 };
+// У игрока по ссылке поле кода доступа скрыто: он вводит только имя.
+(function entryMode(){
+  const apply=function(){
+    const fromQr=roomFromUrl(), field=$('code-field');
+    if(!field)return;
+    field.style.display=fromQr?'none':'';
+    const btn=document.querySelector('.home-go');
+    if(btn)btn.innerHTML=fromQr?'Войти в комнату <span aria-hidden="true">→</span>':'Продолжить <span aria-hidden="true">→</span>';
+  };
+  apply();
+  window.addEventListener('hashchange',apply);
+  window.addEventListener('popstate',apply);
+})();
 // Игрок пришёл по QR/ссылке капитана: один экран — только имя, дальше сразу в его комнату.
 // Капитан (тот, кто открыл игру без ссылки и купил её) создаёт комнату один раз.
 function roomFromUrl(){try{const m=location.search.match(/[?&]room=([a-zA-Z0-9]{4,8})/);return m?m[1].toLowerCase():'';}catch(e){return '';}}
