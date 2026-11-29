@@ -1,6 +1,10 @@
 // task02.js — модуль задания 2 «Кристальный шифр» для командной интеграции (сборка 9).
 window.Task02=(function(){
 const MEDIA={intro:['assets/v02_intro_light.mp4'],sequence:['assets/crystal_sequence.mp4','crystal_sequence.mp4'],reveal:['assets/door_open_lum.mp4','door_open_lum.mp4']};
+// Метка версии — своя у каждого файла. Меняется только тот ролик, который реально заменён,
+// иначе телефоны зря перекачивают тяжёлые файлы, которые уже лежат в кеше.
+const MEDIA_V={intro:'12',sequence:'10',reveal:'9'};
+function mediaSrc(name,i){return MEDIA[name][i]+'?v='+MEDIA_V[name];}
 const W='#ffffff';
 const SHAPES={
 diamond:'<svg viewBox="0 0 24 24"><path d="M12 2 L22 12 L12 22 L2 12 Z" fill="'+W+'"/></svg>',
@@ -51,15 +55,14 @@ root.innerHTML=
 '</div></div>'+
 '<div class="t2-nextwrap" id="t2-nextwrap" hidden><button class="t2-btn primary t2-big" id="t2-continue" type="button">Продолжить квест →</button><p class="t2-nextnote" id="t2-playernote" hidden>Ждём капитана…</p><p class="t2-nextnote" id="t2-donenote" hidden>Задание 3 подключим на этапе интеграции.</p></div>'+
 '<div class="t2-rotate">Поверните телефон горизонтально</div>'+
-'<div class="t2-mediareq" id="t2-mediareq" hidden><button class="t2-btn primary t2-big" id="t2-mediareq-btn" type="button">▶ Нажмите, чтобы начать видео</button><p class="t2-nextnote">Видео продолжится с общего момента — вы не отстанете от команды</p></div>'+
 '<div class="t2-start" id="t2-start"><h1>Кристальный шифр</h1><button id="t2-start-btn" type="button">▶ Запустить видео для всех</button><p class="t2-nextnote" id="t2-waitnote" hidden>Ждём, когда капитан запустит видео…</p></div>';
 video=root.querySelector('.t2-video');
 // Как в исходной версии октября: ролик начинает загружаться и играть сразу при входе в задание,
 // без ожидания нажатия. Звук выключен, картинка закрыта экраном описания. К моменту нажатия
 // кнопки ролик уже загружен, поэтому запуск мгновенный.
 try{if(window.__stopQuestAudio)window.__stopQuestAudio();}catch(e){}
-try{video.preload='auto';lastSrc=MEDIA.intro[0]+'?v=11';video.src=lastSrc;video.muted=true;video.play().catch(function(){});}catch(e){}
-els={left:root.querySelector('#t2-left'),right:root.querySelector('#t2-right'),broken:root.querySelector('#t2-broken'),status:root.querySelector('#t2-status'),sound:root.querySelector('#t2-sound'),bottom:root.querySelector('#t2-bottom'),hint:root.querySelector('#t2-hint'),tip:root.querySelector('#t2-tip'),cells:root.querySelector('#t2-cells'),buttons:root.querySelector('#t2-buttons'),remove:root.querySelector('#t2-remove'),repeat:root.querySelector('#t2-repeat'),check:root.querySelector('#t2-check'),nextwrap:root.querySelector('#t2-nextwrap'),continueBtn:root.querySelector('#t2-continue'),playernote:root.querySelector('#t2-playernote'),donenote:root.querySelector('#t2-donenote'),start:root.querySelector('#t2-start'),startBtn:root.querySelector('#t2-start-btn'),waitnote:root.querySelector('#t2-waitnote'),mediareq:root.querySelector('#t2-mediareq'),mediareqBtn:root.querySelector('#t2-mediareq-btn')};
+try{video.preload='auto';lastSrc=mediaSrc('intro',0);video.src=lastSrc;video.muted=true;video.play().catch(function(){});}catch(e){}
+els={left:root.querySelector('#t2-left'),right:root.querySelector('#t2-right'),broken:root.querySelector('#t2-broken'),status:root.querySelector('#t2-status'),sound:root.querySelector('#t2-sound'),bottom:root.querySelector('#t2-bottom'),hint:root.querySelector('#t2-hint'),tip:root.querySelector('#t2-tip'),cells:root.querySelector('#t2-cells'),buttons:root.querySelector('#t2-buttons'),remove:root.querySelector('#t2-remove'),repeat:root.querySelector('#t2-repeat'),check:root.querySelector('#t2-check'),nextwrap:root.querySelector('#t2-nextwrap'),continueBtn:root.querySelector('#t2-continue'),playernote:root.querySelector('#t2-playernote'),donenote:root.querySelector('#t2-donenote'),start:root.querySelector('#t2-start'),startBtn:root.querySelector('#t2-start-btn'),waitnote:root.querySelector('#t2-waitnote')};
 LEFT.forEach(function(it){els.left.appendChild(makeRow(it));});
 RIGHT.forEach(function(it){els.right.appendChild(makeRow(it));});
 els.cells.addEventListener('click',function(e){const c=e.target.closest('.t2-cell');if(c)onCell(+c.dataset.i);});
@@ -69,18 +72,12 @@ els.remove.addEventListener('click',onRemove);
 els.repeat.addEventListener('click',function(){if(cap()){clearTimeout(digTimer);put({stage:'sequence',startsAt:Date.now()+1500,digits:S.digits.join(',')});}});
 els.check.addEventListener('click',onCheck);
 els.sound.addEventListener('click',toggleSound);
-els.mediareqBtn.addEventListener('click',function(){
-  if(!active||!video)return;
-  // Касание = жест пользователя: капитану возвращаем звук, игроки остаются в беззвучном режиме.
-  if(cap()&&(curStage==='intro'||curStage==='sequence'||curStage==='reveal')){S.soundOn=true;video.muted=false;els.sound.textContent='♪';}
-  video.play().then(function(){els.mediareq.hidden=true;},function(){});
-});
 els.continueBtn.addEventListener('click',function(){els.continueBtn.hidden=true;els.donenote.hidden=false;});
 // Ролик пошёл — убираем аварийную кнопку.
-video.addEventListener('playing',function(){clearTimeout(stallTimer);if(els.mediareq)els.mediareq.hidden=true;status('');});
+video.addEventListener('playing',function(){clearTimeout(stallTimer);status('');});
 // Игрок не вводит цифры: при нажатии на кнопку задания показываем подсказку.
 function notCaptainHint(){var t=document.getElementById('toast');if(!t)return;t.textContent='Код вводит капитан';t.style.display='block';clearTimeout(window.__t2hint);window.__t2hint=setTimeout(function(){t.style.display='none';},2200);}
-if(root)root.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('button'):null;if(!b)return;if(b.id==='t2-start-btn'||b.id==='t2-mediareq-btn'||b.id==='t2-sound')return;if(!cap())notCaptainHint();},true);
+if(root)root.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('button'):null;if(!b)return;if(b.id==='t2-start-btn'||b.id==='t2-sound')return;if(!cap())notCaptainHint();},true);
 els.startBtn.addEventListener('click',function(){
 if(!cap())return;
 S.soundOn=true;video.muted=false;els.sound.textContent='♪';
@@ -89,7 +86,7 @@ goFullscreen();els.startBtn.disabled=true;
 // Раньше play() вызывался через 1.2 с по таймеру, и браузер мог отклонить запуск.
 els.start.hidden=true;status('');
 try{video.currentTime=0;}catch(e){}
-video.play().catch(function(){video.muted=true;S.soundOn=false;els.sound.textContent='×';video.play().catch(function(){els.mediareq.hidden=false;});});
+startWithSound();
 put({stage:'intro',startsAt:Date.now(),rev:1});
 });
 // Полноэкранный режим здесь не запрашиваем: запрос во время нажатия по цифре прерывал
@@ -99,7 +96,7 @@ render(window.NET.room);
 window.NET.onRoom(function(room){if(active)render(room);});
 }
 function makeRow(it){const r=document.createElement('div');r.className='t2-row';r.dataset.digit=it.digit;r.innerHTML='<span class="shape">'+SHAPES[it.id]+'</span><span class="digit">'+it.digit+'</span>';r.addEventListener('click',function(){onRow(it.digit);});return r;}
-function unmount(){active=false;clearTimeout(startTimer);clearTimeout(digTimer);clearTimeout(stallTimer);if(video){video.pause();video.removeAttribute('src');video.load();}if(root&&root.parentNode)root.parentNode.removeChild(root);root=null;video=null;els={};lastKey='';curStage='wait';lastSrc='';phraseDone=false;}
+function unmount(){active=false;if(window.__t2unmute){document.removeEventListener('pointerdown',window.__t2unmute,true);window.__t2unmute=null;}clearTimeout(startTimer);clearTimeout(digTimer);clearTimeout(stallTimer);if(video){video.pause();video.removeAttribute('src');video.load();}if(root&&root.parentNode)root.parentNode.removeChild(root);root=null;video=null;els={};lastKey='';curStage='wait';lastSrc='';phraseDone=false;}
 function status(t){if(!els.status)return;els.status.textContent=t||'';els.status.style.display=t?'':'none';}
 function hint(t,kind){if(!els.hint)return;els.hint.textContent=t||'';els.hint.className='t2-hint'+(kind?' '+kind:'');}
 // Подсказки живут в отдельной строке: инструкция по кнопкам её больше не затирает.
@@ -148,7 +145,6 @@ if(stage==='swap')startMusic();else stopMusic();
 // phraseDone оставлен, чтобы старые вызовы ничего не запускали.
 // При смене этапа убираем аварийную плашку: иначе она оставалась поверх экрана
 // и перекрывала нажатия по цифрам.
-if(els.mediareq)els.mediareq.hidden=true;
 S.soundOn=(stage==='intro'||stage==='wait'||stage==='reveal')?cap():true;
 video.muted=!S.soundOn;els.sound.textContent=S.soundOn?'♪':'×';
 if(stage==='wait'){els.start.hidden=false;els.left.hidden=true;els.right.hidden=true;els.bottom.hidden=true;els.nextwrap.hidden=true;status('');
@@ -158,15 +154,15 @@ S.soundOn=false;video.muted=true;els.sound.textContent='×';
 if(video&&video.paused&&!video.error){video.play().catch(function(){});}}
 else if(stage==='intro'){els.start.hidden=true;els.left.hidden=true;els.right.hidden=true;els.bottom.hidden=true;els.nextwrap.hidden=true;
 // У капитана ролик уже запущен нажатием кнопки — не перезапускаем его и не трогаем src.
-if(cap()&&!video.paused&&lastSrc===MEDIA.intro[0]+'?v=11'){
+if(cap()&&!video.paused&&lastSrc===mediaSrc('intro',0)){
 status('');
 // Единственная правка перехода: ролик уже играет, и обработчик окончания ему не назначен.
 // Без этого инструкция доигрывала и оставалась на экране, а задание не начиналось.
 video.onended=function(){if(cap())put({stage:'sequence',startsAt:Date.now()+2000});};
 }
 else if(cap()&&video.ended){put({stage:'sequence',startsAt:Date.now()+2000});}
-else{schedulePlay(MEDIA.intro,at,'intro');}}
-else if(stage==='sequence'){els.start.hidden=true;els.left.hidden=false;els.right.hidden=false;els.bottom.hidden=false;els.bottom.classList.add('compact');els.buttons.hidden=true;els.hint.style.display='none';els.nextwrap.hidden=true;clearDim();schedulePlay(MEDIA.sequence,at,'sequence');
+else{schedulePlay('intro',at,'intro');}}
+else if(stage==='sequence'){els.start.hidden=true;els.left.hidden=false;els.right.hidden=false;els.bottom.hidden=false;els.bottom.classList.add('compact');els.buttons.hidden=true;els.hint.style.display='none';els.nextwrap.hidden=true;clearDim();schedulePlay('sequence',at,'sequence');
 // Капитан ролик с кристаллами не видит: он идёт, но под глитчем и затемнением,
 // а цифры капитану подсказывают игроки, которые смотрят ролик нормально.
 if(cap()){if(els.broken)els.broken.hidden=false;video.classList.add('broken');}}
@@ -174,7 +170,7 @@ else if(stage==='swap'){els.start.hidden=true;els.left.hidden=false;els.right.hi
 if(cap()){els.buttons.hidden=false;els.hint.style.display='';updateDigitsHint();els.cells.style.pointerEvents='auto';els.left.style.pointerEvents='auto';els.right.style.pointerEvents='auto';}
 else{els.buttons.hidden=true;els.hint.style.display='';hint(HINT_PLAYER);els.cells.style.pointerEvents='none';els.left.style.pointerEvents='none';els.right.style.pointerEvents='none';}
 renderCells();}
-else if(stage==='reveal'){els.start.hidden=true;els.left.hidden=true;els.right.hidden=true;els.bottom.hidden=true;els.nextwrap.hidden=true;schedulePlay(MEDIA.reveal,at,'reveal');}
+else if(stage==='reveal'){els.start.hidden=true;els.left.hidden=true;els.right.hidden=true;els.bottom.hidden=true;els.nextwrap.hidden=true;schedulePlay('reveal',at,'reveal');}
 else if(stage==='done'){els.start.hidden=true;els.left.hidden=true;els.right.hidden=true;els.bottom.hidden=true;els.nextwrap.hidden=false;status('');}
 }
 // Проверка идёт по ПОРЯДКУ цифр: 251938, как фигуры идут в ролике. Возрастание отменено.
@@ -222,47 +218,63 @@ return;
 }
 hint(HINT_SWAP);
 }
-function schedulePlay(list,at,stage){
+function schedulePlay(name,at,stage){
 const delay=at-Date.now();
-if(delay>250){status('Видео начнётся одновременно у всех…');startTimer=setTimeout(function(){status('');playList(list,0,stage);},delay);}
-else{playList(list,Math.max(0,Date.now()-at),stage);}
+if(delay>250){status('Видео начнётся одновременно у всех…');startTimer=setTimeout(function(){status('');startMedia(name,0,stage);},delay);}
+else{startMedia(name,Math.max(0,Date.now()-at)/1000,stage);}
 }
-function playList(list,offset,stage){
-let i=0;
+// Запуск ролика. Своего «сторожа» с перезагрузкой файла здесь НЕТ намеренно: любой таймер,
+// который заново ставит src/load(), обрывает уже идущую загрузку и превращает «медленно
+// грузится» в «не грузится никогда» (этим задание уже болело в ноябре 2026).
+// Запасной источник берём только по реальной ошибке файла (video.onerror).
+function advance(stage){
+if(!cap())return;
+if(stage==='intro')put({stage:'sequence',startsAt:Date.now()+2000});
+else if(stage==='sequence'){S.seqEnded=true;goSwap();}
+else if(stage==='reveal')put({stage:'done',startsAt:Date.now()});
+}
+// Первое касание на экране возвращает звук, если браузер не разрешил его сразу.
+function armUnmute(){
+if(window.__t2unmute)return;
+window.__t2unmute=function(){
+document.removeEventListener('pointerdown',window.__t2unmute,true);
+window.__t2unmute=null;
+if(!active||!video)return;
+if(curStage!=='intro'&&curStage!=='sequence'&&curStage!=='reveal')return;
+S.soundOn=true;video.muted=false;els.sound.textContent='♪';
+try{video.play().catch(function(){});}catch(e){}
+};
+document.addEventListener('pointerdown',window.__t2unmute,true);
+}
+function startWithSound(){
+if(!video)return;
+S.soundOn=true;els.sound.textContent='♪';video.muted=false;
+const p=video.play();
+if(p&&p.catch)p.catch(function(){
+video.muted=true;S.soundOn=false;els.sound.textContent='×';
+const p2=video.play();if(p2&&p2.catch)p2.catch(function(){});
+armUnmute();
+});
+}
+function startMedia(name,offset,stage){
+let i=0,seeked=false;
 (function tryOne(){
-if(i>=list.length){if(cap()){if(stage==='intro')put({stage:'sequence',startsAt:Date.now()+2000});else if(stage==='sequence'){S.seqEnded=true;goSwap();}else if(stage==='reveal')put({stage:'done',startsAt:Date.now()});}return;}
-els.mediareq.hidden=true;
-const src=list[i++]+'?v=11';
-// Ролик уже предзагружен на экране ожидания: повторная установка того же src обрывала
-// загрузку и начинала скачивать файл заново — отсюда «кнопка думает минутами».
-if(lastSrc===src&&!video.error){try{video.currentTime=0;}catch(e){}}
-else{lastSrc=src;video.src=src;}
-video.muted=!S.soundOn;
-let settled=false;let seeked=false;
-const doSeek=function(){if(seeked||offset<=0.5)return;seeked=true;try{const d=video.duration||0;video.currentTime=d>0?Math.min(offset,Math.max(0,d-0.5)):offset;}catch(e){}};
-const to=setTimeout(function(){if(!settled&&video.readyState===0){settled=true;tryOne();}},30000);
-video.onloadedmetadata=function(){settled=true;clearTimeout(to);doSeek();};
-video.oncanplay=function(){settled=true;clearTimeout(to);doSeek();};
-video.onerror=function(){if(!settled){settled=true;clearTimeout(to);tryOne();}};
-video.onended=function(){if(cap()){if(stage==='intro')put({stage:'sequence',startsAt:Date.now()+2000});else if(stage==='sequence'){S.seqEnded=true;goSwap();}else if(stage==='reveal')put({stage:'done',startsAt:Date.now()});}};
-video.play().catch(function(){video.muted=true;S.soundOn=false;els.sound.textContent='×';video.play().catch(function(){els.mediareq.hidden=false;});});
-// Если через 6 секунд картинки нет — один раз перезагружаем файл и пробуем снова.
-// Если и это не помогло, показываем кнопку ручного запуска (без пропуска видео).
-clearTimeout(stallTimer);
-stallTimer=setTimeout(function(){
-if(!active||!video)return;
-if(curStage!=='intro'&&curStage!=='sequence'&&curStage!=='reveal')return;
-if(!video.paused&&video.readyState>=2)return;
-status('Видео не начинается — перезагружаем…');
-try{video.src=src;video.load();video.play().catch(function(){});}catch(e){}
-stallTimer=setTimeout(function(){
-if(!active||!video)return;
-if(curStage!=='intro'&&curStage!=='sequence'&&curStage!=='reveal')return;
-if(!video.paused&&video.readyState>=2)return;
-els.mediareq.hidden=false;
-status('Видео не начинается. Проверьте связь.');
-},8000);
-},6000);
+if(i>=MEDIA[name].length){advance(stage);return;}
+const url=mediaSrc(name,i++);
+// Тот же адрес уже стоит в элементе — не переустанавливаем: повторная установка
+// обрывает загрузку и начинает качать файл заново.
+if(lastSrc===url&&!video.error){try{video.currentTime=0;}catch(e){}}
+else{lastSrc=url;video.src=url;}
+const seek=function(){
+if(seeked||offset<=0.5)return;
+seeked=true;
+try{const d=video.duration||0;video.currentTime=d>0?Math.min(offset,Math.max(0,d-0.5)):offset;}catch(e){}
+};
+video.onloadedmetadata=seek;
+video.oncanplay=seek;
+video.onerror=function(){if(i<MEDIA[name].length)tryOne();};
+video.onended=function(){advance(stage);};
+startWithSound();
 })();
 }
 function onRow(d){
