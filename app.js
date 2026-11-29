@@ -116,32 +116,53 @@ function getPool(file){if(!pools[file]){pools[file]=Array.from({length:file==='v
 Object.values(fx).forEach(getPool);
 function sound(file,volume=.4){const pool=getPool(file);let a=pool.find(v=>v.paused||v.ended);if(!a){/* все копии уже звучат: удар не обрываем и не перезапускаем — иначе частые касания «заедают» */if(file===fx.impulse)return null;a=pool[0];}a.pause();a.currentTime=0;a.volume=volume;a.muted=muted;diagnostics.counts.sounds[file]=(diagnostics.counts.sounds[file]||0)+1;if(playing.length>40)playing=playing.filter(v=>!v.paused&&!v.ended);if(!playing.includes(a))playing.push(a);a.play().catch(e=>{report('audio-play',file,e);if(file==='v01_hits_rules.mp3')toast('Нажмите «Повторить инструкцию», чтобы включить звук.');});return a;}
 function identify(){player=$('name').value.trim()||'Игрок';store('anomaly-name',player);const c=normCode($('access-code').value);$('access-code').value=c;store('anomaly-code',c);return c;}
+function entryError(text){
+  const el=$('entry-error');
+  if(!el)return;
+  el.textContent=text||'';
+  el.style.display=text?'block':'none';
+}
+function enterAs(role){
+  armFullscreen();$('role-name').textContent='Игрок: '+player;
+  screen('role');
+  setTimeout(applyAccessRights,0);
+  const fromQr=roomFromUrl();
+  if(fromQr){joinFromLink(fromQr);}
+}
 $('entry').onsubmit=e=>{
   e.preventDefault();
-  const joinRoom=roomFromUrl();
-  const code=identify();
-  const go=function(){
-    armFullscreen();$('role-name').textContent='Игрок: '+player;
-    const fromQr=roomFromUrl();
-    screen('role');
-    setTimeout(applyAccessRights,0);
-    if(fromQr){joinFromLink(fromQr);}
-  };
-  // Кода покупки на этом экране нет: его спрашиваем только у того, кто создаёт комнату.
-  go();
-  // если код уже вводили раньше на этом телефоне — тихо проверяем и даём права капитана
-  if(code){verifyAccess(code,function(ok,msg){
-    accessOk=!!ok;
-    if(!ok&&msg){const h=$('role-hint');if(h){h.textContent=msg+(read('anomaly-buyer')==='1'?' Нажмите «Я капитан — создать комнату» и введите новый код покупки.':'');h.style.display='';}}
-    applyAccessRights();
-  });}
+  entryError('');
+  const fromQr=roomFromUrl();
+  const name=($('name').value||'').trim()||'Игрок';
+  // Заход по QR или по ссылке комнаты: только имя, код покупки не спрашиваем.
+  if(fromQr){
+    player=name;store('anomaly-name',player);
+    enterAs();
+    return;
+  }
+  // Обычный заход: код покупки обязателен — без него на сайт не пускаем.
+  const code=normCode($('access-code').value);
+  if(!code){entryError('Введите код покупки.');const f=$('access-code');if(f)f.focus();return;}
+  entryError('Проверяем код…');
+  player=name;store('anomaly-name',player);
+  verifyAccess(code,function(ok,msg){
+    if(!ok){entryError(msg||'Код не подошёл.');return;}
+    entryError('');
+    accessOk=true;
+    store('anomaly-buyer','1');
+    store('anomaly-code',code);
+    const hidden=$('access-code');if(hidden)hidden.value=code;
+    enterAs();
+  });
 };
 // У игрока по ссылке поле кода доступа скрыто: он вводит только имя.
 (function entryMode(){
   const apply=function(){
     const fromQr=roomFromUrl(), field=$('code-field');
     if(!field)return;
-    field.style.display='none';   // код покупки спрашиваем только при создании комнаты
+    // Код покупки есть у всех, кто открыл сайт сам. У пришедших по QR/ссылке комнаты
+    // поля нет: они входят только по коду команды.
+    if(fromQr)field.dataset.hide='1';else{field.removeAttribute('data-hide');}
     const btn=document.querySelector('.home-go');
     if(btn)btn.innerHTML=fromQr?'Войти в комнату <span aria-hidden="true">→</span>':'Продолжить <span aria-hidden="true">→</span>';
   };
