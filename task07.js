@@ -138,7 +138,6 @@ var Z_STREET2_JUMP=Z_PIT_FAR-4;  // где оказываемся после п�
 
 // ——— ассеты ———
 var A={
-  street:'assets/task07/ref_street.jpg', aerial:'assets/task07/ref_aerial.jpg',
   wall:'assets/task07/tex_wall.jpg', pit:'assets/task07/tex_pit.jpg',
   concrete:'assets/task07/concrete.png', capsule:'assets/task07/capsule_hands.png',
   capsuleDamaged:'assets/task07/capsule_hands_damaged.png',

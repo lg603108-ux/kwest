@@ -4,9 +4,9 @@ window.Task05=(function(){
 // Тексты фраз и помощи — дословно из ТЗ (раздел 7). Нормализованный вариант — для сверки ответа.
 const FRAGS=[
 {phrase:'Я — это ты',file:'t05_phrase_01_ya_eto_ty.mp3',clean:'t05_phrase_01_clean.mp3',h1:'Запись идёт задом наперёд; нужно восстановить направление.',h2:'Я — это …'},
-{phrase:'Повтори за мной',file:'t05_phrase_02_povtori_za_mnoy.MP3',clean:'t05_phrase_02_clean.mp3',h1:'Голос замедлен и понижен; прислушайтесь к ритму слов.',h2:'… за мной.'},
-{phrase:'Не отставай',file:'t05_phrase_03_ne_otstavay.MP3',clean:'t05_phrase_03_clean.mp3',h1:'Сквозь шум слышны отдельные звуки. Прислушайтесь к ритму и длине слов.',h2:'Не …'},
-{phrase:'Танец откроет путь',file:'t05_phrase_04_tanets_otkroet_put.MP3',clean:'t05_phrase_04_clean.mp3',h1:'Проследите одну голосовую линию от начала до конца.',h2:'Танец … путь.'}
+{phrase:'Повтори за мной',file:'t05_phrase_02_povtori_za_mnoy.mp3',clean:'t05_phrase_02_clean.mp3',h1:'Голос замедлен и понижен; прислушайтесь к ритму слов.',h2:'… за мной.'},
+{phrase:'Не отставай',file:'t05_phrase_03_ne_otstavay.mp3',clean:'t05_phrase_03_clean.mp3',h1:'Сквозь шум слышны отдельные звуки. Прислушайтесь к ритму и длине слов.',h2:'Не …'},
+{phrase:'Танец откроет путь',file:'t05_phrase_04_tanets_otkroet_put.mp3',clean:'t05_phrase_04_clean.mp3',h1:'Проследите одну голосовую линию от начала до конца.',h2:'Танец … путь.'}
 ];
 const FULL='Я — это ты. Повтори за мной. Не отставай. Танец откроет путь.';
 let active=false,root=null,video=null,bg=null,els={},roomState=null,task=null,roomOff=null;

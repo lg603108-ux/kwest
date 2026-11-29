@@ -27,33 +27,11 @@ window.__accessCode=()=>normCode(($('access-code')&&$('access-code').value)||rea
 // Проверка по базе: код должен существовать и не быть использованным.
 // Одноразовый сгорает только когда команда дошла до финального экрана (решение автора):
 // техническая неполадка код не сжигает.
-const ACCESS_TEST_CODES=[['ANOMALIYA-TEST','multi'],['Y8SKQPUN','single'],['2E85HFQK','single'],['XCQ7W99B','single'],['H63NHASQ','single'],['W8ELZM89','single'],['GNTCGRS5','single'],['53NBNSEC','single'],['M3TYPYGQ','single'],['2B8A6PRL','single'],['4K6PKQ9F','single'],['QY4KYJDU','single'],['J994E9F3','single'],['84YUMKSF','single'],['8GA2APQG','single'],['T3HNVXJB','single']];
-let accessSeeded=false;
-function seedAccessCodes(){
-if(accessSeeded)return Promise.resolve();accessSeeded=true;
-try{
-const db=firebase.database();
-// список кодов закрыт правилами: читать «всю папку» нельзя, поэтому проверяем каждый код отдельно
-const jobs=ACCESS_TEST_CODES.map(function(pair){
-const ref=db.ref('accessCodes/'+pair[0]);
-return ref.get().then(function(s){
-if(s.exists())return null;
-return ref.set({type:pair[1],used:false,createdAt:Date.now()});
-}).catch(function(){});
-});
-return Promise.all(jobs);
-}catch(e){return Promise.resolve();}
-}
 function verifyAccess(code,cb){
 try{
 const ready=(firebase.auth().currentUser)?Promise.resolve():firebase.auth().signInAnonymously();
 const check=function(){return firebase.database().ref('accessCodes/'+code).get();};
 ready.then(check)
-.then(function(s){
-// первый запуск: список кодов ещё не залит в базу — заливаем и проверяем снова
-if(s.exists())return s;
-return seedAccessCodes().then(function(){return new Promise(function(r){setTimeout(r,900);});}).then(check);
-})
 .then(function(s){
 const v=s&&s.val();
 if(!v){cb(false,'Код доступа не найден. Проверьте, нет ли опечатки.');return;}

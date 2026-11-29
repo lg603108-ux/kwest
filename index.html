@@ -136,7 +136,7 @@ body[data-screen="cinema"] #movie-title{top:78px}
 #home .home-sub i:last-child{background:linear-gradient(90deg,#30e5dc,transparent);box-shadow:0 0 12px rgba(48,229,220,.8)}
 #home .home-sub span{font-family:QuestSans;font-weight:700;font-size:clamp(11px,1.4vw,17px);letter-spacing:.5em;text-indent:.5em;text-transform:uppercase;color:#dffcff;text-shadow:0 0 16px rgba(48,229,220,.5)}
 #home form#entry{display:flex;flex-direction:column;align-items:center;gap:clamp(8px,1.8vh,16px);width:min(600px,84vw);margin:clamp(20px,3.4vh,34px) 0 0}
-#home .entry-row{display:flex;gap:clamp(10px,1.6vw,18px);width:100%}
+#home .entry-row{display:flex;gap:clamp(10px,1.6vw,18px);width:min(420px,80vw);margin:0 auto}
 #home #code-field{display:none!important}   /* код покупки спрашиваем только при создании комнаты */
 #home .entry-field{display:flex;align-items:center;gap:10px;flex:1 1 0;min-width:0;height:clamp(38px,5.6vh,46px);padding:0 clamp(9px,1vw,14px);border:2px solid rgba(48,229,220,.5);border-radius:14px;background:rgba(4,18,20,.72);box-shadow:inset 0 0 18px rgba(48,229,220,.12)}
 #home .entry-field svg{flex:0 0 auto;width:clamp(15px,1.4vw,17px);height:auto;color:#9fe6e8;opacity:.9}
@@ -215,14 +215,14 @@ body[data-screen="cinema"] #movie-title{top:78px}
 @media(max-width:740px){#t2 .t2-panel{width:92px;padding:6px;gap:6px}#t2 .t2-row{padding:8px 6px}#t2 .t2-row .shape{width:26px;height:26px;flex:0 0 26px}#t2 .t2-row .digit{font-size:20px}#t2 .t2-cell{width:40px;height:40px;font-size:20px}#t2 .t2-bottom.compact .t2-cell{width:30px;height:30px;font-size:14px}#t2 .t2-bottom{padding:8px 10px}#t2 .t2-hint{font-size:13px}}
 </style>
 </head>
-<body data-build="0441a">
+<body data-build="0442b">
 <div id="app">
 
 
 <section class="screen" id="home">
 <div class="home-card">
 <p class="home-kicker"><i>///</i>Командный квест<i>///</i></p>
-<img class="home-logo" src="assets/logo_anomalia_portal.png" alt="АНОМАЛИЯ — код портала">
+<img class="home-logo" src="assets/logo_anomalia_portal.webp" alt="АНОМАЛИЯ — код портала">
 <div class="home-sub" aria-hidden="true"><i></i><span>Код портала</span><i></i></div>
 <form id="entry">
 <div class="entry-row">
@@ -349,11 +349,11 @@ body[data-screen="cinema"] #movie-title{top:78px}
 <script src="task02.js?v=0429a"></script>
 <script src="task03.js?v=0429a"></script>
 <script src="task04.js?v=0429a"></script>
-<script src="task05.js?v=0429a"></script>
+<script src="task05.js?v=0442a"></script>
 <script src="task06.js?v=0429a"></script>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
-<script src="task07.js?v=0429a"></script>
+<script src="task07.js?v=0442a"></script>
 <script src="task08.js?v=0431a"></script>
 <script src="task09.js?v=0429a"></script>
 <!-- Фото с химерой: отдельная страница поверх квеста, состояние комнаты не теряется -->
@@ -371,7 +371,7 @@ window.addEventListener('message',function(e){
 });
 </script>
 <script src="task10.js?v=0432a"></script>
-<script src="app.js?v=0441a"></script>
+<script src="app.js?v=0442a"></script>
 <script>
 // МОСТ: кнопка «Продолжить квест» у капитана и монтаж заданий 2 и 3.
 (function(){
