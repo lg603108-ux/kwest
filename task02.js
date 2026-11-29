@@ -31,11 +31,11 @@ function goFullscreen(){/* просим общий полноэкранный р
 function mount(container){
 if(root)unmount();
 active=true;
-S={digits:[],hl:null,wrong:-1,attempts:0,accepted:false,soundOn:cap(),seqEnded:false,setWarned:false};
+S={digits:[],hl:null,attempts:0,accepted:false,soundOn:cap(),seqEnded:false,setWarned:false};
 root=document.createElement('div');root.id='t2';container.appendChild(root);
 root.innerHTML=
 '<video class="t2-video" playsinline preload="auto"></video>'+
-'<div class="t2-broken" id="t2-broken" hidden><div class="t2-broken-bars"></div><div class="t2-broken-noise"></div><p>Аномалия испортила видео,<br>жди подсказки друзей.</p></div>'+
+'<div class="t2-broken" id="t2-broken" hidden><div class="t2-broken-bars"></div><div class="t2-broken-noise"></div><div class="t2-broken-blocks"><i></i><i></i><i></i></div><p>Аномалия испортила видео,<br>жди подсказки друзей.</p></div>'+
 '<div class="t2-panel left" id="t2-left" hidden></div>'+
 '<div class="t2-panel right" id="t2-right" hidden></div>'+
 '<button class="t2-sound" id="t2-sound" type="button" title="Включить/выключить звук">'+(S.soundOn?'♪':'×')+'</button>'+
@@ -107,7 +107,7 @@ const stage=t?t.stage:'wait';
 const at=(t&&t.startsAt)||0;
 const digits=(t&&t.digits)?String(t.digits).split(',').filter(function(x){return x!=='';}).map(Number):[];
 const key=stage+':'+at;
-if(key!==lastKey){lastKey=key;S.digits=digits.slice();S.hl=null;S.wrong=-1;S.attempts=0;applyStage(stage,at);}
+if(key!==lastKey){lastKey=key;S.digits=digits.slice();S.hl=null;S.attempts=0;applyStage(stage,at);}
 // У капитана набранные цифры — свои: обновление комнаты не должно их затирать,
 // иначе правка («убрать лишнюю») терялась между нажатием и записью в комнату.
 else{if(!cap())S.digits=digits.slice();renderCells();}
@@ -145,7 +145,7 @@ video.onended=function(){if(cap())put({stage:'sequence',startsAt:Date.now()+2000
 }
 else if(cap()&&video.ended){put({stage:'sequence',startsAt:Date.now()+2000});}
 else{schedulePlay(MEDIA.intro,at,'intro');}}
-else if(stage==='sequence'){els.start.hidden=true;els.left.hidden=false;els.right.hidden=false;els.bottom.hidden=false;els.bottom.classList.add('compact');els.buttons.hidden=true;els.hint.style.display='none';els.nextwrap.hidden=true;clearDim();schedulePlay(MEDIA.sequence,at,'sequence');
+else if(stage==='sequence'){els.start.hidden=true;els.left.hidden=false;els.right.hidden=false;els.bottom.hidden=false;els.bottom.classList.add('compact');els.buttons.hidden=true;els.hint.style.display='none';els.nextwrap.hidden=true;schedulePlay(MEDIA.sequence,at,'sequence');
 // Капитан ролик с кристаллами не видит: он идёт, но под глитчем и затемнением,
 // а цифры капитану подсказывают игроки, которые смотрят ролик нормально.
 if(cap()){if(els.broken)els.broken.hidden=false;video.classList.add('broken');}}
@@ -162,26 +162,6 @@ function codeOk(){
 if(S.digits.length!==CODE.length)return false;
 for(let i=0;i<CODE.length;i++)if(S.digits[i]!==CODE[i])return false;
 return true;
-}
-function firstWrong(){
-for(let i=0;i<CODE.length;i++)if(S.digits[i]!==CODE[i])return i;
-return -1;
-}
-// Подсказка 2: гасим формы, которых нет в ролике (в коде их цифр нет).
-function dimFakeRows(){
-[els.left,els.right].forEach(function(p){
-if(!p)return;
-[].forEach.call(p.children,function(r){
-const d=+r.dataset.digit;
-if(CODE.indexOf(d)<0)r.classList.add('dim');else r.classList.remove('dim');
-});
-});
-}
-function clearDim(){
-[els.left,els.right].forEach(function(p){
-if(!p)return;
-[].forEach.call(p.children,function(r){r.classList.remove('dim');});
-});
 }
 // Набор тех же цифр, но не в том порядке — отдельный случай для подсказки.
 function digitsSetOk(){
@@ -279,12 +259,12 @@ if(curStage!=='swap')return;
 if(S.digits[i]===undefined)return;
 if(S.hl===null){S.hl=i;hint('Ячейка выделена. Теперь нажмите ячейку, с которой хотите поменять её местами.');}
 else if(S.hl===i){S.hl=null;hint(HINT_SWAP);}
-else{const t=S.digits[S.hl];S.digits[S.hl]=S.digits[i];S.digits[i]=t;S.hl=null;S.wrong=-1;hint(HINT_SWAP);}
+else{const t=S.digits[S.hl];S.digits[S.hl]=S.digits[i];S.digits[i]=t;S.hl=null;hint(HINT_SWAP);}
 renderCells();writeDigits();
 }
 function onRemove(){
 if(!cap()||S.accepted||(curStage!=='swap'&&curStage!=='sequence')||S.hl===null)return;
-S.digits.splice(S.hl,1);S.setWarned=false;S.hl=null;S.wrong=-1;
+S.digits.splice(S.hl,1);S.setWarned=false;S.hl=null;
 if(curStage==='swap')updateDigitsHint();
 else hint('Выберите лишнюю цифру и нажмите «Убрать выбранную».');
 renderCells();writeDigits();
@@ -293,7 +273,7 @@ function writeDigits(){clearTimeout(digTimer);digTimer=setTimeout(function(){put
 function renderCells(){
 if(!els.cells)return;
 els.cells.innerHTML='';
-for(let i=0;i<6;i++){const c=document.createElement('div');c.className='t2-cell'+(S.hl===i?' hl':'')+(S.wrong===i?' wrong':'');c.dataset.i=i;c.textContent=S.digits[i]!==undefined?S.digits[i]:'';els.cells.appendChild(c);}
+for(let i=0;i<6;i++){const c=document.createElement('div');c.className='t2-cell'+(S.hl===i?' hl':'');c.dataset.i=i;c.textContent=S.digits[i]!==undefined?S.digits[i]:'';els.cells.appendChild(c);}
 els.check.disabled=!(cap()&&curStage==='swap'&&S.digits.length===6&&digitsSetOk()&&!S.accepted);
 els.remove.disabled=(S.hl===null);
 }
@@ -301,18 +281,16 @@ function onCheck(){
 if(!cap()||S.accepted||curStage!=='swap'||S.digits.length!==6)return;
 if(codeOk()){S.accepted=true;playSfx('sfx_crystal_ready.mp3',.6);stopMusic();hint('Код принят!','ok');writeDigits();put({stage:'reveal',startsAt:Date.now()+1500,accepted:true});}
 else{
-S.attempts++;S.hl=null;S.wrong=-1;clearTimeout(digTimer);
+S.attempts++;S.hl=null;clearTimeout(digTimer);
 // неверная попытка уходит в комнату: по ней считается импульс команды (-8)
 put({attempts:S.attempts});
 playSfx('sfx_ui_error.mp3',.55);
 els.cells.classList.add('shake');setTimeout(function(){els.cells.classList.remove('shake');},500);
 hint('Код не принят. Цифры остались на местах — исправьте те, что не подходят.','err');
-const a=S.attempts;
+// Подсказка одна (просьба автора 29.11.2026): гашение ложных форм и подсветка
+// неверной ячейки отменены, остаётся только надпись про таблицы.
 setTimeout(function(){if(S.accepted)return;
-if(a===1)hint('Подсказка 1: расшифровывайте только те кристаллы, что есть в моих таблицах.');
-else if(a===2){dimFakeRows();hint('Подсказка 2: формы, которых нет в ролике, погасли — из них цифры не брать.');}
-else if(a===3){S.wrong=firstWrong();renderCells();hint('Подсказка 3: подсвечена ячейка с неверной цифрой.');}
-else hint('Порядок цифр — тот же, что порядок фигур в ролике. Проверьте ячейки слева направо.');},1600);
+hint('Подсказка: расшифровывайте только те кристаллы, что есть в моих таблицах.');},1600);
 renderCells();
 }
 }
