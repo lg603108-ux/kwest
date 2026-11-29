@@ -8,7 +8,7 @@ const CODE='3971';
 const HINT=['','Ищите цифры в порядке: пробирка, бейдж, часы, сектор.','На часах нужна именно цифра часа — сколько часов показывают стрелки.','Код — 3971. Запомните его для финала.'];
 const BUILD='0352a';
 const SRC_INTRO='assets/v08_intro.mp4?v=0344a';   // 16 МБ
-const SRC_VIEW='assets/lab_cctv.mp4?v=0344a';     // 6,9 МБ
+const SRC_VIEW='assets/lab_cctv.mp4?v=0452a';     // 4,1 МБ, 720p
 let active=false,root=null,video=null,els={},roomState=null,task=null,roomOff=null;
 let tickTimer=null,startTimer=null,mediaKey='',mediaRetries=0,pbKey='',resKey='',stageKey='';
 let tOff=0,offRef=null,endedLocal=false;
