@@ -22,7 +22,7 @@ var ONENTERLAB=null;            // переход в восьмое задани
 var ON_SKIP10=null;             // кнопка автора: сразу перейти к десятому участку, не проходя путь
 // режим работы модуля: 'runner' — экран Бегуна, 'observer' — экран наблюдателя (вид сверху и подсказки)
 var MODE='runner', STAGE='intro', OBSERVE=false, ROLE='runner', PROG=0, PROG_T=0, ISCAP=false;
-var ONHINT=null, ONPROG=null, ONSTART=null, obsT=0, lastProgAt=-9;
+var ONHINT=null, ONPROG=null, ONSTART=null, obsT=0, lastProgAt=-9, lastPhaseSent='';
 var INTRO_PASSED=false;          // инструкция уже просмотрена: повторно не открываем
 var introV=null, introDone=false;
 var STARTED=false;              // бегун нажал «Начать бег» после инструкции
@@ -1052,6 +1052,15 @@ function capsuleTextureName(){
 
 // ——— тоннель: строится, когда падаем (чтобы не грузить зря) ———
 
+// Тоннель тяжёлый: строим его заранее, пока Бегун ещё на улице, иначе переход
+// после провала блокирует главный поток на секунды («падает очень долго, экран висит»).
+var tunnelPrebuild=false;
+function prebuildTunnel(){
+  if(tunnelPrebuild||tunnelBuilt)return;
+  tunnelPrebuild=true;
+  setTimeout(function(){ try{ buildTunnel(); buildTunnelEvents(); }catch(e){} },400);
+}
+
 function buildTunnel(cfg){
   cfg=cfg||TUN;                       // тот же коридор для любого тоннеля: передай {y,z0,z1,w,h}
   if(cfg===TUN){ if(tunnelBuilt)return; tunnelBuilt=true; }
@@ -1600,7 +1609,7 @@ function updateObsTags(z){
     var alive=t.e?(!t.e.done):(!t.c||!t.c.taken);
     if(!alive) continue;
     var d=z-t.z;                       // >0 — препятствие ещё впереди
-    if(d<=-3) continue;                // пройдено
+    if(d<=0) continue;                 // пройдено — сразу переключаемся на следующее
     if(d<bd){ bd=d; best=t; }
   }
   if(!best) return;
@@ -2758,6 +2767,7 @@ function step(dt){
     var dz=RUN_SPEED*dt; sZ-=dz; travelled+=dz;
     FOCUS_Z=sZ; RAIN_ON=true;
     if(travelled>66) birthPit();          // провал рождается на глазах
+    if(travelled>70) prebuildTunnel();
     if(!pitWarned&&travelled>88){ pitWarned=true; emitHint('Впереди провал — перепрыгнуть','hazard'); }
     if(travelled>=126){ pitWarned=false; resolvePit(); }
   } else if(phase==='trip'){
@@ -2888,7 +2898,13 @@ function step(dt){
   hideDamageIfDue();
   updateHud();
   // процент пути для наблюдателей — раз в секунду, чтобы их вид двигался плавно, без рывков
-  if(ONPROG&&(tRun-lastProgAt)>1){
+  // Смена фазы (провал, тоннель, лестница) уходит сразу: иначе наблюдатель видит её
+  // только со следующей посылкой точки и предупреждения опаздывают на секунду.
+  if(ONHINT&&phase!==lastPhaseSent){
+    lastPhaseSent=phase;
+    try{ ONHINT({text:'POS|'+phase+'|'+sZ.toFixed(1)+'|'+Math.round(integrity),kind:'crystal'}); }catch(e){}
+  }
+  if(ONPROG&&(tRun-lastProgAt)>0.3){
     lastProgAt=tRun;
     try{ ONPROG(Math.min(100,Math.round(travelled/pathTotal*100))); }catch(e){}
     // где именно находится Бегун: по одним процентам провал и тоннель у наблюдателя не видны.
@@ -2928,7 +2944,7 @@ function observeStep(dt){
   // Бегун присылает свою настоящую точку: провал и тоннель у наблюдателя встают на место
   if(OBS_Z_TARGET!==null && (obsT-OBS_Z_AT)<10){
     if(OBS_ZS===null || Math.abs(OBS_ZS-OBS_Z_TARGET)>25) OBS_ZS=OBS_Z_TARGET;
-    else OBS_ZS+=(OBS_Z_TARGET-OBS_ZS)*Math.min(1,dt*5);
+    else OBS_ZS+=(OBS_Z_TARGET-OBS_ZS)*Math.min(1,dt*12);
     z=OBS_ZS;
   } else if(OBS_Z_TARGET!==null){
     // точка на секунду пропала — держим последнюю, а не прыгаем по процентам
@@ -2962,6 +2978,7 @@ function observeStep(dt){
   if(scene.fog) scene.fog.density=0.0028;
   // надписи считаем по свежей точке Бегуна (сглаженная отстаёт и задерживала подсказки)
   var zTag=(OBS_Z_TARGET!==null && (obsT-OBS_Z_AT)<10)?OBS_Z_TARGET:z;
+  if(SEG==='A'&&zTag<Z_PIT_EDGE+70) prebuildTunnel();
   updateObserverMarkers(dt,z,zTag);
   // Обломки считаем по СГЛАЖЕННОЙ точке (по свежей, что приходит раз в секунду, они
   // перескакивали и выглядели висящими), и прячем совсем, когда забег закончен

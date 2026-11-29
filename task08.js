@@ -14,7 +14,7 @@ let tickTimer=null,startTimer=null,mediaKey='',mediaRetries=0,pbKey='',resKey=''
 let tOff=0,offRef=null,endedLocal=false;
 // Слоты кода: можно менять любую цифру в любой момент, пока открыт экран ввода.
 let slots=['','','',''],pos=0,errShown=false,localHint=0,lastSubmit=0;
-let music=null,musicOn=false;
+let music=null,musicOn=false,lastReplayId=0;
 function cap(){const room=roomState||(window.NET&&NET.room);return !!(window.NET&&NET.uid&&room&&room.captain===NET.uid);}
 function now(){return Date.now()+(+tOff||0);}
 function uid(){return (window.NET&&NET.uid)||'';}
@@ -88,8 +88,8 @@ asknote:root.querySelector('#t8-asknote'),askplayer:root.querySelector('#t8-askp
 watchagain:root.querySelector('#t8-watchagain'),donenote:root.querySelector('#t8-donenote'),cont:root.querySelector('#t8-continue'),
 replaywrap:root.querySelector('#t8-replaywrap'),replayvid:root.querySelector('#t8-replayvid'),replayclose:root.querySelector('#t8-replayclose')};
 els.start.addEventListener('click',startIntro);
-els.watchagain.addEventListener('click',openReplay);
-els.replayclose.addEventListener('click',closeReplay);
+els.watchagain.addEventListener('click',openReplayAll);
+els.replayclose.addEventListener('click',closeReplayAll);
 els.cont.addEventListener('click',continueTo9);
 // На вопрос о том, верно ли Лум нажал кнопки, отвечает только капитан.
 // «Да» — неверный ответ: даём сигнал ошибки и оставляем вопрос, чтобы поправить.
@@ -106,7 +106,7 @@ if(!ok){
     var rb=root.querySelector('#t8-quiz-replay');
     if(!rb&&els.quiz){rb=document.createElement('button');rb.id='t8-quiz-replay';rb.type='button';
       rb.className='t8-secondary t8-quizreplay';rb.textContent='↺ Пересмотреть видео';
-      rb.addEventListener('click',openReplay);els.quiz.appendChild(rb);}
+      rb.addEventListener('click',openReplayAll);els.quiz.appendChild(rb);}
     if(rb)rb.hidden=false;
     return;
 }
@@ -138,7 +138,7 @@ if(tickTimer){clearInterval(tickTimer);tickTimer=null;}
 if(typeof roomOff==='function')roomOff();roomOff=null;
 if(video){try{video.pause();video.removeAttribute('src');video.load();}catch(e){}}
 if(root&&root.parentNode)root.parentNode.removeChild(root);
-root=null;video=null;els={};roomState=null;task=null;mediaKey='';pbKey='';resKey='';stageKey='';slots=['','','',''];pos=0;errShown=false;localHint=0;endedLocal=false;
+root=null;video=null;els={};roomState=null;task=null;mediaKey='';pbKey='';resKey='';stageKey='';slots=['','','',''];pos=0;errShown=false;localHint=0;endedLocal=false;lastReplayId=0;
 }
 function status(text){
 if(!els.status)return '';
@@ -240,21 +240,36 @@ errShown=false;
 write({stage:'view',startsAt:now()+1200,playbackId:(+task.playbackId||0)+1,playing:true,pausedAt:0,replayClearedAt:Date.now()}).catch(function(){});
 }
 // ——— финальный экран: пересмотр записи и переход к заданию 9 ———
-function openReplay(){
+// Пересмотр записи — общий: капитан пишет сигнал в комнату, показ открывается у всех
+// с одного момента. Раньше окошко открывалось только на телефоне капитана.
+function openReplayAll(){
+if(!task||!cap())return;
+write({replayId:(+task.replayId||0)+1,replayAt:Date.now()+700}).catch(function(){});
+}
+function closeReplayAll(){
+if(!cap())return;
+write({replayAt:0}).catch(function(){});
+}
+function openReplay(offsetSec){
 if(!els.replaywrap||!els.replayvid)return;
 els.replaywrap.hidden=false;
+els.replayclose.hidden=!cap();
 try{
 els.replayvid.muted=!cap();
 els.replayvid.src=SRC_VIEW;
-els.replayvid.currentTime=0;
+els.replayvid.onloadedmetadata=function(){
+var off=+offsetSec||0;
+if(off>0.5){try{els.replayvid.currentTime=Math.max(0,off-0.3);}catch(e){}}
+};
 els.replayvid.onended=closeReplay;
+els.replayvid.currentTime=0;
 els.replayvid.play().catch(function(){els.replayvid.muted=true;els.replayvid.play().catch(function(){});});
 }catch(e){}
 }
 function closeReplay(){
 if(!els.replaywrap||!els.replayvid)return;
 els.replaywrap.hidden=true;
-try{els.replayvid.pause();els.replayvid.removeAttribute('src');els.replayvid.load();}catch(e){}
+try{els.replayvid.onended=null;els.replayvid.onloadedmetadata=null;els.replayvid.pause();els.replayvid.removeAttribute('src');els.replayvid.load();}catch(e){}
 }
 function continueTo9(){
 if(!cap()||!task||task.stage!=='done')return;
@@ -302,7 +317,10 @@ els.draft.textContent=d?('Капитан ввёл: '+d.split('').join(' ')):'';
 if(inDone&&!c){if(els.quiz)els.quiz.hidden=true;if(els.protocol)els.protocol.hidden=false;}
 if(els.cont)els.cont.hidden=!c;
 if(els.donenote)els.donenote.hidden=c;
-if(!inDone)closeReplay();
+// Показ записи ведёт капитан через комнату: открыт — показываем у всех, закрыт — скрываем.
+var rAt=+task.replayAt||0,rId=+task.replayId||0;
+if(rAt&&rId!==lastReplayId){lastReplayId=rId;openReplay(Math.max(0,(Date.now()-rAt)/1000));}
+else if(!rAt&&lastReplayId){lastReplayId=0;closeReplay();}
 if(showCode)renderCode();
 els.toggle.textContent=(video&&video.paused)?'▶ Играть':'⏸ Пауза';
 if(c&&inView){

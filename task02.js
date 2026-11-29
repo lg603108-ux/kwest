@@ -246,6 +246,11 @@ try{video.play().catch(function(){});}catch(e){}
 };
 document.addEventListener('pointerdown',window.__t2unmute,true);
 }
+function startMuted(){
+if(!video)return;
+S.soundOn=false;els.sound.textContent='×';video.muted=true;
+const p=video.play();if(p&&p.catch)p.catch(function(){});
+}
 function startWithSound(){
 if(!video)return;
 S.soundOn=true;els.sound.textContent='♪';video.muted=false;
@@ -274,7 +279,9 @@ video.onloadedmetadata=seek;
 video.oncanplay=seek;
 video.onerror=function(){if(i<MEDIA[name].length)tryOne();};
 video.onended=function(){advance(stage);};
-startWithSound();
+// Звук по ролям: у капитана всюду, у игроков — только на ролике с кристаллами
+// (вступление и открытие двери у них беззвучные, чтобы не было эха).
+if(cap()||name==='sequence')startWithSound();else startMuted();
 })();
 }
 function onRow(d){
