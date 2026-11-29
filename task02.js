@@ -1,6 +1,6 @@
 // task02.js — модуль задания 2 «Кристальный шифр» для командной интеграции (сборка 9).
 window.Task02=(function(){
-const MEDIA={intro:['assets/v02_intro_light.mp4','assets/v02_intro.mp4','v02_intro.mp4'],sequence:['assets/crystal_sequence.mp4','crystal_sequence.mp4'],reveal:['assets/door_open_lum.mp4','door_open_lum.mp4']};
+const MEDIA={intro:['assets/v02_intro_light.mp4'],sequence:['assets/crystal_sequence.mp4','crystal_sequence.mp4'],reveal:['assets/door_open_lum.mp4','door_open_lum.mp4']};
 const W='#ffffff';
 const SHAPES={
 diamond:'<svg viewBox="0 0 24 24"><path d="M12 2 L22 12 L12 22 L2 12 Z" fill="'+W+'"/></svg>',
