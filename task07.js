@@ -89,7 +89,7 @@ var T7_HTML='<div id="t7-stage">'+
 '<div id="t7-dark"></div>'+
 '<div id="t7-flash"></div>'+
 '<div id="t7-intro" class="hidden">'+
-'<video id="t7-intro-video" playsinline preload="auto" controlslist="nodownload" disablepictureinpicture src="assets/v07_intro.mp4"></video>'+
+'<video id="t7-intro-video" playsinline preload="auto" controlslist="nodownload" disablepictureinpicture src="assets/v07_intro.mp4?v=0444a"></video>'+
 '<button type="button" id="t7-intro-next" class="t7-primary hidden">Продолжить →</button>'+
 '</div>'+
 '<div id="t7-obs" class="hidden">'+

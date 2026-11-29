@@ -226,7 +226,7 @@ body[data-screen="cinema"] #movie-title{top:78px}
 @media(max-width:740px){#t2 .t2-panel{width:92px;padding:6px;gap:6px}#t2 .t2-row{padding:8px 6px}#t2 .t2-row .shape{width:26px;height:26px;flex:0 0 26px}#t2 .t2-row .digit{font-size:20px}#t2 .t2-cell{width:40px;height:40px;font-size:20px}#t2 .t2-bottom.compact .t2-cell{width:30px;height:30px;font-size:14px}#t2 .t2-bottom{padding:8px 10px}#t2 .t2-hint{font-size:13px}}
 </style>
 </head>
-<body data-build="0443a">
+<body data-build="0444a">
 <div id="app">
 
 
@@ -357,14 +357,14 @@ body[data-screen="cinema"] #movie-title{top:78px}
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="net.js?v=0390a"></script>
-<script src="task02.js?v=0443a"></script>
+<script src="task02.js?v=0444a"></script>
 <script src="task03.js?v=0429a"></script>
 <script src="task04.js?v=0429a"></script>
 <script src="task05.js?v=0442a"></script>
 <script src="task06.js?v=0429a"></script>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
-<script src="task07.js?v=0442a"></script>
+<script src="task07.js?v=0444a"></script>
 <script src="task08.js?v=0431a"></script>
 <script src="task09.js?v=0429a"></script>
 <!-- Фото с химерой: отдельная страница поверх квеста, состояние комнаты не теряется -->
@@ -1136,7 +1136,7 @@ setInterval(function(){
   if(ph!=='task06'&&ph!=='task07')return;
   warmed=true;
   var v=document.createElement('video');
-  v.src='assets/v07_intro.mp4';v.preload='auto';v.muted=true;v.playsInline=true;
+  v.src='assets/v07_intro.mp4?v=0444a';v.preload='auto';v.muted=true;v.playsInline=true;
   v.setAttribute('aria-hidden','true');
   v.style.cssText='position:absolute;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
   (document.getElementById('app')||document.body).appendChild(v);

@@ -57,7 +57,7 @@ video=root.querySelector('.t2-video');
 // без ожидания нажатия. Звук выключен, картинка закрыта экраном описания. К моменту нажатия
 // кнопки ролик уже загружен, поэтому запуск мгновенный.
 try{if(window.__stopQuestAudio)window.__stopQuestAudio();}catch(e){}
-try{video.preload='auto';lastSrc=MEDIA.intro[0]+'?v=9';video.src=lastSrc;video.muted=true;video.play().catch(function(){});}catch(e){}
+try{video.preload='auto';lastSrc=MEDIA.intro[0]+'?v=11';video.src=lastSrc;video.muted=true;video.play().catch(function(){});}catch(e){}
 els={left:root.querySelector('#t2-left'),right:root.querySelector('#t2-right'),broken:root.querySelector('#t2-broken'),status:root.querySelector('#t2-status'),sound:root.querySelector('#t2-sound'),bottom:root.querySelector('#t2-bottom'),hint:root.querySelector('#t2-hint'),cells:root.querySelector('#t2-cells'),buttons:root.querySelector('#t2-buttons'),remove:root.querySelector('#t2-remove'),repeat:root.querySelector('#t2-repeat'),check:root.querySelector('#t2-check'),nextwrap:root.querySelector('#t2-nextwrap'),continueBtn:root.querySelector('#t2-continue'),playernote:root.querySelector('#t2-playernote'),donenote:root.querySelector('#t2-donenote'),start:root.querySelector('#t2-start'),startBtn:root.querySelector('#t2-start-btn'),waitnote:root.querySelector('#t2-waitnote'),mediareq:root.querySelector('#t2-mediareq'),mediareqBtn:root.querySelector('#t2-mediareq-btn')};
 LEFT.forEach(function(it){els.left.appendChild(makeRow(it));});
 RIGHT.forEach(function(it){els.right.appendChild(makeRow(it));});
@@ -137,7 +137,7 @@ S.soundOn=false;video.muted=true;els.sound.textContent='×';
 if(video&&video.paused&&!video.error){video.play().catch(function(){});}}
 else if(stage==='intro'){els.start.hidden=true;els.left.hidden=true;els.right.hidden=true;els.bottom.hidden=true;els.nextwrap.hidden=true;
 // У капитана ролик уже запущен нажатием кнопки — не перезапускаем его и не трогаем src.
-if(cap()&&!video.paused&&lastSrc===MEDIA.intro[0]+'?v=9'){
+if(cap()&&!video.paused&&lastSrc===MEDIA.intro[0]+'?v=11'){
 status('');
 // Единственная правка перехода: ролик уже играет, и обработчик окончания ему не назначен.
 // Без этого инструкция доигрывала и оставалась на экране, а задание не начиналось.
@@ -222,7 +222,7 @@ let i=0;
 (function tryOne(){
 if(i>=list.length){if(cap()){if(stage==='intro')put({stage:'sequence',startsAt:Date.now()+2000});else if(stage==='sequence'){S.seqEnded=true;goSwap();}else if(stage==='reveal')put({stage:'done',startsAt:Date.now()});}return;}
 els.mediareq.hidden=true;
-const src=list[i++]+'?v=9';
+const src=list[i++]+'?v=11';
 // Ролик уже предзагружен на экране ожидания: повторная установка того же src обрывала
 // загрузку и начинала скачивать файл заново — отсюда «кнопка думает минутами».
 if(lastSrc===src&&!video.error){try{video.currentTime=0;}catch(e){}}
