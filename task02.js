@@ -31,7 +31,7 @@ function goFullscreen(){/* просим общий полноэкранный р
 function mount(container){
 if(root)unmount();
 active=true;
-S={digits:[],hl:null,wrong:-1,attempts:0,accepted:false,soundOn:cap(),seqEnded:false,setWarned:false};
+S={digits:[],hl:null,wrong:-1,hintLevel:0,attempts:0,accepted:false,soundOn:cap(),seqEnded:false,setWarned:false};
 root=document.createElement('div');root.id='t2';container.appendChild(root);
 root.innerHTML=
 '<video class="t2-video" playsinline preload="auto"></video>'+
@@ -42,6 +42,7 @@ root.innerHTML=
 '<div class="t2-status" id="t2-status" style="display:none"></div>'+
 '<div class="t2-bottom" id="t2-bottom" hidden>'+
 '<div class="t2-hint" id="t2-hint"></div>'+
+'<div class="t2-tip" id="t2-tip" hidden></div>'+
 '<div class="t2-cells" id="t2-cells"></div>'+
 '<div class="t2-buttons" id="t2-buttons" hidden>'+
 '<button class="t2-btn" id="t2-remove" type="button">Убрать выбранную</button>'+
@@ -58,7 +59,7 @@ video=root.querySelector('.t2-video');
 // кнопки ролик уже загружен, поэтому запуск мгновенный.
 try{if(window.__stopQuestAudio)window.__stopQuestAudio();}catch(e){}
 try{video.preload='auto';lastSrc=MEDIA.intro[0]+'?v=11';video.src=lastSrc;video.muted=true;video.play().catch(function(){});}catch(e){}
-els={left:root.querySelector('#t2-left'),right:root.querySelector('#t2-right'),broken:root.querySelector('#t2-broken'),status:root.querySelector('#t2-status'),sound:root.querySelector('#t2-sound'),bottom:root.querySelector('#t2-bottom'),hint:root.querySelector('#t2-hint'),cells:root.querySelector('#t2-cells'),buttons:root.querySelector('#t2-buttons'),remove:root.querySelector('#t2-remove'),repeat:root.querySelector('#t2-repeat'),check:root.querySelector('#t2-check'),nextwrap:root.querySelector('#t2-nextwrap'),continueBtn:root.querySelector('#t2-continue'),playernote:root.querySelector('#t2-playernote'),donenote:root.querySelector('#t2-donenote'),start:root.querySelector('#t2-start'),startBtn:root.querySelector('#t2-start-btn'),waitnote:root.querySelector('#t2-waitnote'),mediareq:root.querySelector('#t2-mediareq'),mediareqBtn:root.querySelector('#t2-mediareq-btn')};
+els={left:root.querySelector('#t2-left'),right:root.querySelector('#t2-right'),broken:root.querySelector('#t2-broken'),status:root.querySelector('#t2-status'),sound:root.querySelector('#t2-sound'),bottom:root.querySelector('#t2-bottom'),hint:root.querySelector('#t2-hint'),tip:root.querySelector('#t2-tip'),cells:root.querySelector('#t2-cells'),buttons:root.querySelector('#t2-buttons'),remove:root.querySelector('#t2-remove'),repeat:root.querySelector('#t2-repeat'),check:root.querySelector('#t2-check'),nextwrap:root.querySelector('#t2-nextwrap'),continueBtn:root.querySelector('#t2-continue'),playernote:root.querySelector('#t2-playernote'),donenote:root.querySelector('#t2-donenote'),start:root.querySelector('#t2-start'),startBtn:root.querySelector('#t2-start-btn'),waitnote:root.querySelector('#t2-waitnote'),mediareq:root.querySelector('#t2-mediareq'),mediareqBtn:root.querySelector('#t2-mediareq-btn')};
 LEFT.forEach(function(it){els.left.appendChild(makeRow(it));});
 RIGHT.forEach(function(it){els.right.appendChild(makeRow(it));});
 els.cells.addEventListener('click',function(e){const c=e.target.closest('.t2-cell');if(c)onCell(+c.dataset.i);});
@@ -99,6 +100,8 @@ function makeRow(it){const r=document.createElement('div');r.className='t2-row';
 function unmount(){active=false;clearTimeout(startTimer);clearTimeout(digTimer);clearTimeout(stallTimer);if(video){video.pause();video.removeAttribute('src');video.load();}if(root&&root.parentNode)root.parentNode.removeChild(root);root=null;video=null;els={};lastKey='';curStage='wait';lastSrc='';phraseDone=false;}
 function status(t){if(!els.status)return;els.status.textContent=t||'';els.status.style.display=t?'':'none';}
 function hint(t,kind){if(!els.hint)return;els.hint.textContent=t||'';els.hint.className='t2-hint'+(kind?' '+kind:'');}
+// Подсказки живут в отдельной строке: инструкция по кнопкам её больше не затирает.
+function tip(t){if(!els.tip)return;els.tip.textContent=t||'';els.tip.hidden=!t;}
 function toggleSound(){if((curStage==='intro'||curStage==='wait')&&!cap()){S.soundOn=false;video.muted=true;els.sound.textContent='×';return;}S.soundOn=!S.soundOn;video.muted=!S.soundOn;els.sound.textContent=S.soundOn?'♪':'×';if(S.soundOn&&video.paused&&(curStage==='intro'||curStage==='sequence'||curStage==='reveal'))video.play().catch(function(){});}
 function render(room){
 if(!root)return;
@@ -107,7 +110,7 @@ const stage=t?t.stage:'wait';
 const at=(t&&t.startsAt)||0;
 const digits=(t&&t.digits)?String(t.digits).split(',').filter(function(x){return x!=='';}).map(Number):[];
 const key=stage+':'+at;
-if(key!==lastKey){lastKey=key;S.digits=digits.slice();S.hl=null;S.wrong=-1;S.attempts=0;applyStage(stage,at);}
+if(key!==lastKey){lastKey=key;S.digits=digits.slice();S.hl=null;S.wrong=-1;S.hintLevel=0;S.attempts=0;applyStage(stage,at);}
 // У капитана набранные цифры — свои: обновление комнаты не должно их затирать,
 // иначе правка («убрать лишнюю») терялась между нажатием и записью в комнату.
 else{if(!cap())S.digits=digits.slice();renderCells();}
@@ -121,6 +124,8 @@ curStage=stage;clearTimeout(startTimer);clearTimeout(stallTimer);
 // Полоса «испорченного видео» существует только на экране капитана и только на ролике с фигурами.
 if(els.broken)els.broken.hidden=true;
 if(video)video.classList.remove('broken');
+// Смена этапа убирает накопленные подсказки и гашение ложных форм.
+tip('');clearDim();S.hintLevel=0;S.wrong=-1;
 if(stage==='swap')startMusic();else stopMusic();
 // Фраза «капитан вводит код» убрана совсем (просьба автора 26.11): она дублировала
 // похожую запись, которая уже звучит в начале задания, и накладывалась на неё.
@@ -293,7 +298,8 @@ function writeDigits(){clearTimeout(digTimer);digTimer=setTimeout(function(){put
 function renderCells(){
 if(!els.cells)return;
 els.cells.innerHTML='';
-for(let i=0;i<6;i++){const c=document.createElement('div');c.className='t2-cell'+(S.hl===i?' hl':'')+(S.wrong===i?' wrong':'');c.dataset.i=i;c.textContent=S.digits[i]!==undefined?S.digits[i]:'';els.cells.appendChild(c);}
+const wi=(S.hintLevel>=3)?firstWrong():-1;
+for(let i=0;i<6;i++){const c=document.createElement('div');c.className='t2-cell'+(S.hl===i?' hl':'')+(wi===i?' wrong':'');c.dataset.i=i;c.textContent=S.digits[i]!==undefined?S.digits[i]:'';els.cells.appendChild(c);}
 els.check.disabled=!(cap()&&curStage==='swap'&&S.digits.length===6&&digitsSetOk()&&!S.accepted);
 els.remove.disabled=(S.hl===null);
 }
@@ -307,12 +313,13 @@ put({attempts:S.attempts});
 playSfx('sfx_ui_error.mp3',.55);
 els.cells.classList.add('shake');setTimeout(function(){els.cells.classList.remove('shake');},500);
 hint('Код не принят. Цифры остались на местах — исправьте те, что не подходят.','err');
-const a=S.attempts;
-setTimeout(function(){if(S.accepted)return;
-if(a===1)hint('Подсказка 1: расшифровывайте только те кристаллы, что есть в моих таблицах.');
-else if(a===2){dimFakeRows();hint('Подсказка 2: формы, которых нет в ролике, погасли — из них цифры не брать.');}
-else if(a===3){S.wrong=firstWrong();renderCells();hint('Подсказка 3: подсвечена ячейка с неверной цифрой.');}
-else hint('Порядок цифр — тот же, что порядок фигур в ролике. Проверьте ячейки слева направо.');},1600);
+// Уровень подсказки растёт от неверной попытки и живёт в отдельной строке,
+// чтобы следующее нажатие по ячейке не стирало текст.
+S.hintLevel=Math.min(3,(S.hintLevel||0)+1);
+if(S.hintLevel===1)tip('Подсказка 1: расшифровывайте только те кристаллы, что есть в моих таблицах.');
+else if(S.hintLevel===2){dimFakeRows();tip('Подсказка 2: формы, которых нет в ролике, погасли — из них цифры не брать.');}
+else if(S.hintLevel===3){S.wrong=firstWrong();tip('Подсказка 3: подсвечена ячейка с неверной цифрой.');}
+else tip('Порядок цифр — тот же, что порядок фигур в ролике. Проверьте ячейки слева направо.');
 renderCells();
 }
 }
