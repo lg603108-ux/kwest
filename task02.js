@@ -64,7 +64,9 @@ LEFT.forEach(function(it){els.left.appendChild(makeRow(it));});
 RIGHT.forEach(function(it){els.right.appendChild(makeRow(it));});
 els.cells.addEventListener('click',function(e){const c=e.target.closest('.t2-cell');if(c)onCell(+c.dataset.i);});
 els.remove.addEventListener('click',onRemove);
-els.repeat.addEventListener('click',function(){if(cap()){clearTimeout(digTimer);put({stage:'sequence',startsAt:Date.now()+1500,digits:''});}});
+// Повторный просмотр НЕ стирает набранные цифры и не сбрасывает подсказки:
+// капитан может пересмотреть ролик, не начиная набор заново.
+els.repeat.addEventListener('click',function(){if(cap()){clearTimeout(digTimer);put({stage:'sequence',startsAt:Date.now()+1500,digits:S.digits.join(',')});}});
 els.check.addEventListener('click',onCheck);
 els.sound.addEventListener('click',toggleSound);
 els.mediareqBtn.addEventListener('click',function(){
@@ -102,6 +104,16 @@ function status(t){if(!els.status)return;els.status.textContent=t||'';els.status
 function hint(t,kind){if(!els.hint)return;els.hint.textContent=t||'';els.hint.className='t2-hint'+(kind?' '+kind:'');}
 // Подсказки живут в отдельной строке: инструкция по кнопкам её больше не затирает.
 function tip(t){if(!els.tip)return;els.tip.textContent=t||'';els.tip.hidden=!t;}
+// Единая отрисовка ступени подсказки — одинаково у капитана и у игроков.
+function applyHintLevel(level){
+S.hintLevel=Math.max(0,Math.min(3,level||0));
+if(S.hintLevel>=2)dimFakeRows();else clearDim();
+if(S.hintLevel<=0)tip('');
+else if(S.hintLevel===1)tip('Подсказка 1: расшифровывайте только те кристаллы, что есть в моих таблицах.');
+else if(S.hintLevel===2)tip('Подсказка 2: формы, которых нет в ролике, погасли — из них цифры не брать.');
+else tip('Подсказка 3: подсвечена ячейка с неверной цифрой.');
+if(els.cells)renderCells();
+}
 function toggleSound(){if((curStage==='intro'||curStage==='wait')&&!cap()){S.soundOn=false;video.muted=true;els.sound.textContent='×';return;}S.soundOn=!S.soundOn;video.muted=!S.soundOn;els.sound.textContent=S.soundOn?'♪':'×';if(S.soundOn&&video.paused&&(curStage==='intro'||curStage==='sequence'||curStage==='reveal'))video.play().catch(function(){});}
 function render(room){
 if(!root)return;
@@ -110,7 +122,10 @@ const stage=t?t.stage:'wait';
 const at=(t&&t.startsAt)||0;
 const digits=(t&&t.digits)?String(t.digits).split(',').filter(function(x){return x!=='';}).map(Number):[];
 const key=stage+':'+at;
-if(key!==lastKey){lastKey=key;S.digits=digits.slice();S.hl=null;S.wrong=-1;S.hintLevel=0;S.attempts=0;applyStage(stage,at);}
+// Ступень подсказки ведёт капитан и пишет в комнату — игроки показывают её же.
+const roomHl=Math.max(0,Math.min(3,+((t&&t.hintLevel)||0)));
+if(!cap()&&roomHl!==S.hintLevel){S.hintLevel=roomHl;if(curStage==='swap')applyHintLevel(roomHl);}
+if(key!==lastKey){lastKey=key;S.digits=digits.slice();S.hl=null;S.wrong=-1;S.attempts=0;applyStage(stage,at);}
 // У капитана набранные цифры — свои: обновление комнаты не должно их затирать,
 // иначе правка («убрать лишнюю») терялась между нажатием и записью в комнату.
 else{if(!cap())S.digits=digits.slice();renderCells();}
@@ -124,8 +139,9 @@ curStage=stage;clearTimeout(startTimer);clearTimeout(stallTimer);
 // Полоса «испорченного видео» существует только на экране капитана и только на ролике с фигурами.
 if(els.broken)els.broken.hidden=true;
 if(video)video.classList.remove('broken');
-// Смена этапа убирает накопленные подсказки и гашение ложных форм.
-tip('');clearDim();S.hintLevel=0;S.wrong=-1;
+// Смена этапа не сбрасывает подсказки: на шаге ввода они восстанавливаются,
+// на остальных просто прячутся, а номер ступени остаётся в S и в комнате.
+if(stage==='swap')applyHintLevel(S.hintLevel);else tip('');
 if(stage==='swap')startMusic();else stopMusic();
 // Фраза «капитан вводит код» убрана совсем (просьба автора 26.11): она дублировала
 // похожую запись, которая уже звучит в начале задания, и накладывалась на неё.
@@ -305,10 +321,8 @@ hint('Код не принят. Цифры остались на местах �
 // Уровень подсказки растёт от неверной попытки и живёт в отдельной строке,
 // чтобы следующее нажатие по ячейке не стирало текст.
 S.hintLevel=Math.min(3,(S.hintLevel||0)+1);
-if(S.hintLevel===1)tip('Подсказка 1: расшифровывайте только те кристаллы, что есть в моих таблицах.');
-else if(S.hintLevel===2){dimFakeRows();tip('Подсказка 2: формы, которых нет в ролике, погасли — из них цифры не брать.');}
-else if(S.hintLevel===3){S.wrong=firstWrong();tip('Подсказка 3: подсвечена ячейка с неверной цифрой.');}
-else tip('Порядок цифр — тот же, что порядок фигур в ролике. Проверьте ячейки слева направо.');
+try{put({hintLevel:S.hintLevel});}catch(e){}
+applyHintLevel(S.hintLevel);
 renderCells();
 }
 }
