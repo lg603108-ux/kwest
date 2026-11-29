@@ -148,11 +148,12 @@ $('entry').onsubmit=e=>{
   };
   // Игрок пришёл по QR-коду или ссылке капитана: код доступа ему не нужен, только имя.
   if(joinRoom){go();return;}
-  if(!code||code.length<CODE_MIN){toast('Введите код доступа — он приходит после покупки');$('access-code').focus();return;}
+  // Код покупки знает только покупатель. Игрок оставляет поле пустым и входит по коду комнаты.
+  if(!code){accessOk=false;go();return;}
   // Код проверяем по базе: незнакомый или уже использованный не пускает дальше.
   verifyAccess(code,function(ok,msg){
     if(!ok){toast(msg);$('access-code').focus();return;}
-    go();
+    accessOk=true;go();
   });
 };
 // У игрока по ссылке поле кода доступа скрыто: он вводит только имя.
@@ -168,6 +169,17 @@ $('entry').onsubmit=e=>{
   window.addEventListener('hashchange',apply);
   window.addEventListener('popstate',apply);
 })();
+// Без проверенного кода покупки можно только войти в чужую комнату, создавать комнату нельзя.
+function applyAccessRights(){
+  const capBtn=$('role-captain'), joinBtn=$('role-join');
+  if(!capBtn||!joinBtn||!accessOk){
+    if(capBtn)capBtn.style.display='none';
+    if(joinBtn){joinBtn.style.display='';joinBtn.classList.remove('secondary');joinBtn.classList.add('primary');}
+    return;
+  }
+  capBtn.style.display='';joinBtn.style.display='none';
+  joinBtn.classList.add('secondary');joinBtn.classList.remove('primary');
+}
 // Игрок пришёл по QR/ссылке капитана: один экран — только имя, дальше сразу в его комнату.
 // Капитан (тот, кто открыл игру без ссылки и купил её) создаёт комнату один раз.
 function roomFromUrl(){try{const m=location.search.match(/[?&]room=([a-zA-Z0-9]{4,8})/);return m?m[1].toLowerCase():'';}catch(e){return '';}}
