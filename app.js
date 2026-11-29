@@ -19,6 +19,7 @@ $('name').value=read('anomaly-name')||'';
 // Код доступа на экране входа. Пока проверяется только формат; настоящая проверка кода
 // появится вместе с автоматической выдачей доступа (см. ТЗ, раздел 24) — там же сервер.
 const CODE_MIN=6;
+let accessOk=false;   // код покупки проверен: можно создавать комнату
 function normCode(v){return String(v||'').toUpperCase().replace(/[^0-9A-ZА-ЯЁ-]/g,'');}
 $('access-code').value=read('anomaly-code')||'';
 window.__accessCode=()=>normCode(($('access-code')&&$('access-code').value)||read('anomaly-code')||'');
@@ -143,25 +144,22 @@ $('entry').onsubmit=e=>{
   const code=identify();
   const go=function(){
     armFullscreen();$('role-name').textContent='Игрок: '+player;
-    const fromQr=roomFromUrl();if(fromQr){screen('role');joinFromLink(fromQr);return;}
+    const fromQr=roomFromUrl();
     screen('role');
+    setTimeout(applyAccessRights,0);
+    if(fromQr){joinFromLink(fromQr);}
   };
-  // Игрок пришёл по QR-коду или ссылке капитана: код доступа ему не нужен, только имя.
-  if(joinRoom){go();return;}
-  // Код покупки знает только покупатель. Игрок оставляет поле пустым и входит по коду комнаты.
-  if(!code){accessOk=false;go();return;}
-  // Код проверяем по базе: незнакомый или уже использованный не пускает дальше.
-  verifyAccess(code,function(ok,msg){
-    if(!ok){toast(msg);$('access-code').focus();return;}
-    accessOk=true;go();
-  });
+  // Кода покупки на этом экране нет: его спрашиваем только у того, кто создаёт комнату.
+  go();
+  // если код уже вводили раньше на этом телефоне — тихо проверяем и даём права капитана
+  if(code){verifyAccess(code,function(ok){accessOk=!!ok;applyAccessRights();});}
 };
 // У игрока по ссылке поле кода доступа скрыто: он вводит только имя.
 (function entryMode(){
   const apply=function(){
     const fromQr=roomFromUrl(), field=$('code-field');
     if(!field)return;
-    field.style.display=fromQr?'none':'';
+    field.style.display='none';   // код покупки спрашиваем только при создании комнаты
     const btn=document.querySelector('.home-go');
     if(btn)btn.innerHTML=fromQr?'Войти в комнату <span aria-hidden="true">→</span>':'Продолжить <span aria-hidden="true">→</span>';
   };
@@ -169,6 +167,32 @@ $('entry').onsubmit=e=>{
   window.addEventListener('hashchange',apply);
   window.addEventListener('popstate',apply);
 })();
+// Код покупки спрашиваем только у покупателя — в момент создания комнаты.
+function showBuyCode(){
+  const box=$('buy-code-box');if(!box)return;
+  box.classList.remove('hidden');
+  $('role-buttons').style.display='none';
+  $('role-hint').style.display='none';
+  const err=$('buy-code-err');if(err)err.textContent='';
+  setTimeout(function(){const i=$('buy-code');if(i)i.focus();},50);
+}
+function checkBuyCode(){
+  const input=$('buy-code'), err=$('buy-code-err');
+  const code=normCode(input?input.value:'');
+  if(err)err.textContent='';
+  if(!code){if(err)err.textContent='Введите код покупки.';return;}
+  if(err)err.textContent='Проверяем…';
+  verifyAccess(code,function(ok,msg){
+    if(!ok){if(err)err.textContent=msg||'Код не подошёл.';return;}
+    accessOk=true;
+    const hidden=$('access-code');if(hidden)hidden.value=code;
+    store('anomaly-code',code);
+    const box=$('buy-code-box');if(box)box.classList.add('hidden');
+    $('role-buttons').style.display='';$('role-hint').style.display='';
+    applyAccessRights();
+    startCreateRoom();
+  });
+}
 // Без проверенного кода покупки можно только войти в чужую комнату, создавать комнату нельзя.
 function applyAccessRights(){
   const capBtn=$('role-captain'), joinBtn=$('role-join');
@@ -297,7 +321,15 @@ roleSec.addEventListener('click',e=>{const b=e.target.closest?e.target.closest('
 function exitRoleModes(){const card=$('role-card');card.classList.remove('join-mode');card.classList.remove('create-mode');$('role-buttons').style.display='';$('role-hint').style.display='';$('join-box').classList.add('hidden');$('create-box').classList.add('hidden');$('join-error').textContent='';$('create-error').textContent='';$('role-status').textContent='';}
 function markRoleChoice(which){['role-captain','role-join'].forEach(function(id){const b=$(id);if(!b)return;const on=(id==='role-'+which);b.classList.toggle('primary',on);b.classList.toggle('secondary',!on);});const rn=$('role-name');if(rn)rn.textContent=(which==='captain'?'Капитан: ':'Игрок: ')+player;}
 $('role-join').onclick=()=>{exitRoleModes();markRoleChoice('join');$('role-card').classList.add('join-mode');$('join-box').classList.remove('hidden');$('room-input').value='';setTimeout(()=>{$('room-input').focus();},50);};
-$('role-captain').onclick=()=>{markRoleChoice('captain');if(!window.NET){$('role-status').textContent='Нет связи с Firebase — доступен одиночный режим.';$('role-solo').classList.remove('hidden');return;}exitRoleModes();$('role-card').classList.add('create-mode');$('role-buttons').style.display='none';$('role-hint').style.display='none';$('create-box').classList.remove('hidden');pickSize(parseInt(read('anomaly-teamsize'),10)||2);};
+function startCreateRoom(){
+if(!window.NET){$('role-status').textContent='Нет связи с Firebase — доступен одиночный режим.';$('role-solo').classList.remove('hidden');return;}
+exitRoleModes();$('role-card').classList.add('create-mode');
+$('role-buttons').style.display='none';$('role-hint').style.display='none';
+$('create-box').classList.remove('hidden');
+pickSize(parseInt(read('anomaly-teamsize'),10)||2);
+}
+$('role-captain').onclick=()=>{markRoleChoice('captain');if(!accessOk){showBuyCode();return;}startCreateRoom();};
+document.addEventListener('click',function(e){if(e.target&&e.target.id==='buy-code-go')checkBuyCode();});
 $('create-go').onclick=async()=>{if(!window.NET){$('role-status').textContent='Нет связи с Firebase.';$('role-solo').classList.remove('hidden');return;}const n=selectedSize;store('anomaly-teamsize',String(n));goFullscreen();$('role-status').textContent='Создаём комнату…';try{const code=await NET.createRoom(player,n);toast('Сохраните код команды: '+code.toLowerCase());screen('lobby');}catch(e){$('role-status').textContent=e.message||'Не удалось создать комнату.';}};
 $('room-input').addEventListener('focus',()=>{setTimeout(()=>{$('room-input').scrollIntoView({block:'center',behavior:'smooth'});},350);});
 $('room-input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('join-go').click();}});
