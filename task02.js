@@ -31,7 +31,7 @@ function goFullscreen(){/* просим общий полноэкранный р
 function mount(container){
 if(root)unmount();
 active=true;
-S={digits:[],hl:null,wrong:-1,hintLevel:0,attempts:0,accepted:false,soundOn:cap(),seqEnded:false,setWarned:false};
+S={digits:[],hl:null,wrong:-1,hintLevel:0,attempts:0,accepted:false,soundOn:cap(),seqEnded:false};
 root=document.createElement('div');root.id='t2';container.appendChild(root);
 root.innerHTML=
 '<video class="t2-video" playsinline preload="auto"></video>'+
@@ -188,31 +188,20 @@ if(!p)return;
 [].forEach.call(p.children,function(r){r.classList.remove('dim');});
 });
 }
-// Набор тех же цифр, но не в том порядке — отдельный случай для подсказки.
-function digitsSetOk(){
-if(S.digits.length!==CODE.length)return false;
-const a=S.digits.slice().sort(function(x,y){return x-y;});
-const b=CODE.slice().sort(function(x,y){return x-y;});
-for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;
-return true;
-}
 // Переход к расстановке. Ролик при этом останавливается и НЕ повторяется:
 // раньше ожидание на шаге показа видео заставляло его запускаться заново по кругу.
 function goSwap(){
 put({stage:'swap',startsAt:Date.now(),digits:S.digits.join(',')});
 }
-// Подсказка под ячейками: чего не хватает или что цифры не те.
+// Строка под ячейками: сначала «введите шесть цифр», потом инструкция обмена.
+// Набор здесь НЕ проверяется: любые шесть цифр можно отправить на проверку,
+// неверный набор отклоняет «Открыть дверь» и включает подсказки по ступеням.
 function updateDigitsHint(){
 if(!cap())return;
 if(els.hint)els.hint.style.display='';
 renderCells();
 if(S.digits.length<6){
 hint('Введите все шесть цифр — в том порядке, в каком они шли в ролике.');
-return;
-}
-if(!digitsSetOk()){
-hint('Эти цифры не подходят: среди них есть лишние или не хватает нужных. Берите только кристаллы из таблиц.','err');
-if(!S.setWarned){S.setWarned=true;S.attempts++;try{put({attempts:S.attempts});}catch(e){}}
 return;
 }
 hint(HINT_SWAP);
@@ -265,10 +254,10 @@ if(!cap()||S.accepted)return;
 if(curStage!=='sequence'&&curStage!=='swap')return;
 if(S.digits.includes(d))return;
 if(S.digits.length>=6)return;
-S.digits.push(d);S.setWarned=false;writeDigits();
+S.digits.push(d);writeDigits();
 if(curStage==='swap')updateDigitsHint();else renderCells();
 // ролик уже кончился, а цифр не хватало — как только набраны все шесть и набор верный, к порядку
-if(curStage==='sequence'&&S.seqEnded&&S.digits.length===6&&digitsSetOk())goSwap();
+if(curStage==='sequence'&&S.seqEnded&&S.digits.length===6)goSwap();
 }
 function onCell(i){
 if(!cap()||S.accepted)return;
@@ -289,7 +278,7 @@ renderCells();writeDigits();
 }
 function onRemove(){
 if(!cap()||S.accepted||(curStage!=='swap'&&curStage!=='sequence')||S.hl===null)return;
-S.digits.splice(S.hl,1);S.setWarned=false;S.hl=null;S.wrong=-1;
+S.digits.splice(S.hl,1);S.hl=null;S.wrong=-1;
 if(curStage==='swap')updateDigitsHint();
 else hint('Выберите лишнюю цифру и нажмите «Убрать выбранную».');
 renderCells();writeDigits();
@@ -300,7 +289,7 @@ if(!els.cells)return;
 els.cells.innerHTML='';
 const wi=(S.hintLevel>=3)?firstWrong():-1;
 for(let i=0;i<6;i++){const c=document.createElement('div');c.className='t2-cell'+(S.hl===i?' hl':'')+(wi===i?' wrong':'');c.dataset.i=i;c.textContent=S.digits[i]!==undefined?S.digits[i]:'';els.cells.appendChild(c);}
-els.check.disabled=!(cap()&&curStage==='swap'&&S.digits.length===6&&digitsSetOk()&&!S.accepted);
+els.check.disabled=!(cap()&&curStage==='swap'&&S.digits.length===6&&!S.accepted);
 els.remove.disabled=(S.hl===null);
 }
 function onCheck(){
