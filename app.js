@@ -130,7 +130,11 @@ $('entry').onsubmit=e=>{
   // Кода покупки на этом экране нет: его спрашиваем только у того, кто создаёт комнату.
   go();
   // если код уже вводили раньше на этом телефоне — тихо проверяем и даём права капитана
-  if(code){verifyAccess(code,function(ok){accessOk=!!ok;applyAccessRights();});}
+  if(code){verifyAccess(code,function(ok,msg){
+    accessOk=!!ok;
+    if(!ok&&msg){const h=$('role-hint');if(h){h.textContent=msg+(read('anomaly-buyer')==='1'?' Нажмите «Я капитан — создать комнату» и введите новый код покупки.':'');h.style.display='';}}
+    applyAccessRights();
+  });}
 };
 // У игрока по ссылке поле кода доступа скрыто: он вводит только имя.
 (function entryMode(){
@@ -163,6 +167,7 @@ function checkBuyCode(){
   verifyAccess(code,function(ok,msg){
     if(!ok){if(err)err.textContent=msg||'Код не подошёл.';return;}
     accessOk=true;
+    store('anomaly-buyer','1');
     const hidden=$('access-code');if(hidden)hidden.value=code;
     store('anomaly-code',code);
     const box=$('buy-code-box');if(box)box.classList.add('hidden');
@@ -174,13 +179,23 @@ function checkBuyCode(){
 // Без проверенного кода покупки можно только войти в чужую комнату, создавать комнату нельзя.
 function applyAccessRights(){
   const capBtn=$('role-captain'), joinBtn=$('role-join');
-  if(!capBtn||!joinBtn||!accessOk){
-    if(capBtn)capBtn.style.display='none';
-    if(joinBtn){joinBtn.style.display='';joinBtn.classList.remove('secondary');joinBtn.classList.add('primary');}
+  if(!capBtn||!joinBtn)return;
+  if(accessOk){
+    capBtn.style.display='';joinBtn.style.display='none';
+    joinBtn.classList.add('secondary');joinBtn.classList.remove('primary');
     return;
   }
-  capBtn.style.display='';joinBtn.style.display='none';
-  joinBtn.classList.add('secondary');joinBtn.classList.remove('primary');
+  // Код покупки проверен не был (новый телефон, код сгорел после прохождения).
+  // Телефон, на котором код уже вводили, — это телефон покупателя: ему показываем
+  // кнопку капитана, чтобы он мог ввести НОВЫЙ код покупки. Игрокам её не показываем.
+  const buyer=(read('anomaly-buyer')==='1')||!!read('anomaly-code');
+  if(buyer){
+    capBtn.style.display='';
+    joinBtn.style.display='';joinBtn.classList.remove('primary');joinBtn.classList.add('secondary');
+  }else{
+    capBtn.style.display='none';
+    joinBtn.style.display='';joinBtn.classList.remove('secondary');joinBtn.classList.add('primary');
+  }
 }
 // Игрок пришёл по QR/ссылке капитана: один экран — только имя, дальше сразу в его комнату.
 // Капитан (тот, кто открыл игру без ссылки и купил её) создаёт комнату один раз.
