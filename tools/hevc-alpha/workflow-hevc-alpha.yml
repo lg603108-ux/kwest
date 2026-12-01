@@ -1,0 +1,55 @@
+# Заготовка рабочего файла GitHub Actions: пересборка тварей в HEVC с прозрачностью на macOS-раннере.
+#
+# Чтобы включить: скопировать этот файл в .github/workflows/hevc-alpha.yml и запустить
+# на странице репозитория: вкладка Actions → «HEVC alpha для iPhone» → Run workflow.
+#
+# Почему так: кодировщик Apple (VideoToolbox) есть только на macOS, а macOS-раннеры GitHub
+# для публичного репозитория бесплатны. Результат кладётся в отдельную ветку, чтобы ничего
+# не перезаписать в основной.
+
+name: HEVC alpha для iPhone
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  encode:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Поставить ffmpeg с видеокартой Apple (VideoToolbox)
+        run: |
+          brew install ffmpeg
+          ffmpeg -hide_banner -encoders | grep -i hevc_videotoolbox || true
+
+      - name: Пересобрать клипы тварей
+        run: |
+          chmod +x tools/hevc-alpha/encode-hevc-alpha.sh
+          bash tools/hevc-alpha/encode-hevc-alpha.sh assets assets
+
+      - name: Показать, что получилось
+        run: |
+          ls -la assets/*.mov || true
+          for f in assets/*.mov; do
+            echo "$f -> $(ffprobe -v error -select_streams v:0 -show_entries stream=pix_fmt,codec_name -of csv=p=0 "$f")"
+          done
+
+      - name: Сохранить результат в ветку hevc-alpha
+        run: |
+          git config user.name  "hevc-alpha bot"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout -b hevc-alpha
+          git add assets/*.mov
+          git commit -m "HEVC с прозрачностью для iPhone" || echo "нечего коммитить"
+          git push --force origin hevc-alpha
+
+      - name: Отдать файлы архивом
+        uses: actions/upload-artifact@v4
+        with:
+          name: hevc-alpha-mov
+          path: assets/*.mov
+          if-no-files-found: warn
