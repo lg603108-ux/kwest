@@ -123,7 +123,7 @@ body[data-screen="cinema"] #movie-title{top:78px}
 #t4 .t4-done #t4-next{max-width:360px;width:100%}
 /* Экран входа по референсу: чёрный фон, надпись, логотип, поле и кнопка по центру */
 #qr-widget-img{overflow:hidden}
-#qr-widget-img canvas,#qr-widget-img img{width:100%!important;height:100%!important;display:block}
+#qr-widget-img canvas,#qr-widget-img img,#qr-popup-img canvas,#qr-popup-img img{width:100%!important;height:100%!important;display:block;image-rendering:pixelated}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 #app .screen{inset:0}
 #home{background:#000 url('assets/entry_bg.jpg') center/cover no-repeat;align-items:center;justify-content:center;padding:0}
@@ -235,7 +235,7 @@ body[data-screen="cinema"] #movie-title{top:78px}
 @media(max-width:740px){#t2 .t2-panel{width:92px;padding:6px;gap:6px}#t2 .t2-row{padding:8px 6px}#t2 .t2-row .shape{width:26px;height:26px;flex:0 0 26px}#t2 .t2-row .digit{font-size:20px}#t2 .t2-cell{width:40px;height:40px;font-size:20px}#t2 .t2-bottom.compact .t2-cell{width:30px;height:30px;font-size:14px}#t2 .t2-bottom{padding:8px 10px}#t2 .t2-hint{font-size:13px}}
 </style>
 </head>
-<body data-build="0502a">
+<body data-build="0503a">
 <div id="app">
 
 
@@ -366,7 +366,7 @@ body[data-screen="cinema"] #movie-title{top:78px}
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="net.js?v=0390a"></script>
+<script src="net.js?v=0503a"></script>
 <script src="task02.js?v=0453a"></script>
 <script src="task03.js?v=0429a"></script>
 <script src="task04.js?v=0452a"></script>
@@ -917,7 +917,12 @@ function renderQr(el,code,size){
 if(!el||!code)return;
 if(el.dataset.code===code&&el.childElementCount)return;
 el.dataset.code=code;el.innerHTML='';
-if(window.QRCode){try{new QRCode(el,{text:qrUrl(code),width:size,height:size,correctLevel:QRCode.CorrectLevel.M});}catch(e){}}
+if(window.QRCode){try{
+// Рисуем код крупно (минимум 300 точек) и уменьшаем на экране — иначе растянутая
+// картинка получается размытой, и камера iPhone её не читает.
+var px=Math.max(300,Math.round(size*3));
+new QRCode(el,{text:qrUrl(code),width:px,height:px,correctLevel:QRCode.CorrectLevel.M});
+}catch(e){}}
 }
 // --- большой QR по нажатию ---
 var popup=document.getElementById('qr-popup');
