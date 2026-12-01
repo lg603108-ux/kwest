@@ -164,25 +164,26 @@ CHECKS.push({name:'Прозрачность WebM (твари обороны)',ru
   });
 }});
 
-CHECKS.push({name:'Прозрачное видео для iPhone (HEVC)',run:function(){
-  var v=mkVideo(A+'mon_spider_move_green.mov',true);var started=t0();
-  return waitEvent(v,'loadeddata',25000).then(function(){
-    var ms=t0()-started;
-    return v.play().then(function(){return waitPlaying(v,8000);}).then(function(){
-      return new Promise(function(r){setTimeout(r,400);});
-    }).then(function(){
-      var c=document.createElement('canvas');c.width=80;c.height=45;var ctx=c.getContext('2d');
-      ctx.drawImage(v,0,0,v.videoWidth,v.videoHeight,0,0,80,45);
+CHECKS.push({name:'Твари в обороне (картинки с прозрачностью)',run:function(){
+  return new Promise(function(done){
+    var im=new Image();
+    im.onload=function(){
+      var c=document.createElement('canvas');c.width=im.width;c.height=im.height;
+      var ctx=c.getContext('2d');ctx.drawImage(im,0,0);
       var d;
-      try{d=ctx.getImageData(0,0,80,45).data;}catch(err){line('Файл тварей для iPhone играет ('+ms+' мс), но прочитать кадр нельзя','warn');return;}
-      var tr=0;for(var i=3;i<d.length;i+=4){if(d[i]<16)tr++;}
-      var pct=Math.round(tr/(80*45)*100);
-      if(pct>2)line('Новые клипы тварей: играют, прозрачность РАБОТАЕТ ('+pct+'%) — чёрных квадратов не будет','ok');
-      else line('Новые клипы тварей: играют, но прозрачность НЕ работает ('+pct+'%)','bad');
-    });
-  }).catch(function(e){
-    line('Новые клипы тварей для iPhone (.mov) не открылись: '+e.message,'warn');
-  }).then(function(){try{v.pause();v.removeAttribute('src');v.load();v.remove();}catch(_){}});
+      try{d=ctx.getImageData(0,0,c.width,c.height).data;}catch(e){
+        line('Картинка тварей загрузилась (несколько кадров в одном файле), прочитать нельзя','warn');done();return;
+      }
+      var tr=0,total=d.length/4,step=7;
+      for(var i=3;i<d.length;i+=4*step){if(d[i]<16)tr++;}
+      var pct=Math.round(tr/(total/step)*100);
+      if(pct>10)line('Твари: картинки загрузились, прозрачность РАБОТАЕТ ('+pct+'% пустых точек) — чёрных квадратов не будет','ok');
+      else line('Твари: картинки загрузились, но прозрачности нет ('+pct+'%)','bad');
+      done();
+    };
+    im.onerror=function(){line('Картинки тварей не загрузились (assets/sprites/spider.webp)','bad');done();};
+    im.src=A+'sprites/spider.webp';
+  });
 }});
 
 CHECKS.push({name:'Видео химеры (mp4)',run:function(){

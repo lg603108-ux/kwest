@@ -20,7 +20,7 @@ spider:{file:'sprites/spider.webp',cols:8,rows:8,frames:60,cellW:256,cellH:220,f
 sphere:{file:'sprites/sphere.webp',cols:8,rows:8,frames:60,cellW:256,cellH:142,fps:15},
 octopus:{file:'sprites/octopus.webp',cols:8,rows:8,frames:60,cellW:256,cellH:142,fps:15},
 eye:{file:'sprites/eye.webp',cols:8,rows:8,frames:62,cellW:256,cellH:324,fps:15},
-mother:{file:'sprites/mother.webp',cols:8,rows:8,frames:60,cellW:256,cellH:310,fps:15}
+mother:{file:'sprites/mother.webp',cols:8,rows:8,frames:62,cellW:256,cellH:310,fps:15}
 };
 const files=Object.fromEntries(Object.entries(SPRITES).map(([k,v])=>[k,v.file]));
 let sprites={};
@@ -284,16 +284,22 @@ sprites=loaded;mediaConfig=config;
 }
 $('battle-start').onclick=async()=>{const btn=$('battle-start');btn.disabled=true;$('loading-note').textContent='Подготовка обороны…';try{await loadAssets();if(window.NET&&NET.inRoom()){if(!NET.isCaptain()){toast('Старт обороны даёт капитан.');$('loading-note').textContent='Ждём, когда капитан начнёт оборону…';}else{NET.setPhase('battle',Date.now()+6000,300000);$('loading-note').textContent='Ожидаем общий старт…';}}else{await playSources();begin(300);}}catch(e){toast('Не удалось загрузить: '+e.message);}finally{btn.disabled=false;if(!(window.NET&&NET.inRoom()))$('loading-note').textContent='';}};
 function stopMonsters(){Object.values(videos).forEach(v=>v.pause());$('monsters').replaceChildren();}
-async function playSources(){await Promise.all(Object.entries(videos).map(async([key,v])=>{try{await v.play();}catch(e){report('video-play',files[key],e);throw Error(files[key]+' — '+e.name);}}));}
-function monsterNode(key){return{video:videos[key]};}
+async function playSources(){return Promise.resolve();}
+function monsterNode(key){return{};}
 const animationRates={spider:1,octopus:1,eye:1,sphere:1,mother:1};
 function positionMonster(node,key,x,y,size){const s=SPRITES[key],im=sprites[key];if(!s||!im)return;const t=(node&&typeof node.t==='number'?node.t:0);const idx=Math.floor(t*s.fps)%s.frames;const sx=(idx%s.cols)*s.cellW,sy=Math.floor(idx/s.cols)*s.cellH;const scale=size/Math.max(s.cellW,s.cellH);/* рисуем только по целым пикселям: дробный край давал сглаженную полосу на телефоне */const dw=Math.round(s.cellW*scale),dh=Math.round(s.cellH*scale),dx=Math.round(x-dw/2),dy=Math.round(y-dh/2);ctx.drawImage(im,sx,sy,s.cellW,s.cellH,dx,dy,dw,dh);}
-function motherCanHit(){if(!game||!game.boss||game.elapsed<game.stunnedUntil)return false;const t=game.boss.video.currentTime;return t>=mediaConfig.motherOpenStart&&t<=mediaConfig.motherOpenEnd&&!game.boss.hitThisCycle;}
+function motherCanHit(){if(!game||!game.boss||game.elapsed<game.stunnedUntil)return false;const s=SPRITES.mother,dur=s.frames/s.fps,t=(game.boss.t||0)%dur;return t>=mediaConfig.motherOpenStart&&t<=mediaConfig.motherOpenEnd&&!game.boss.hitThisCycle;}
 const canvas=$('field'),ctx=canvas.getContext('2d');let width=0,height=0;
 function resize(){const r=canvas.getBoundingClientRect();width=r.width||innerWidth;height=r.height||innerHeight;const dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
 window.addEventListener('resize',()=>{if(game){resize();if(innerHeight>innerWidth)pause();}});
-function begin(duration){if(game)return;/* второй запуск боя на том же устройстве запрещён: отсюда «бой пошёл заново» */stopAudio();Object.values(videos).forEach(v=>{v.currentTime=.12;v.playbackRate=animationRates[Object.keys(videos).find(k=>videos[k]===v)]||1;v.play().catch(e=>report('video-play',v.src,e));});startMusic();screen('battle');resize();game={duration,elapsed:0,score:0,kills:0,stuns:0,stunnedUntil:0,monsters:[],sparks:[],spawn:0,last:performance.now(),paused:false,mother:false,boss:null,netClock:0,netWarn:false};$('pause-modal').classList.add('hidden');$('boss-tip').classList.add('hidden');$('street').currentTime=0;$('street').play().catch(()=>{});$('score').textContent='0';$('team-score').textContent='0';$('clock').textContent=timeLabel(duration);if(window.NET&&NET.inRoom()){NET.checkNode().then(ok=>{if(!ok&&game&&!game.nodeWarn){game.nodeWarn=true;toast('Устройство не зарегистрировано в комнате — счёт не попадёт в общий.');}});}requestAnimationFrame(tick);}
-function spawn(type,origin=null){diagnostics.counts.spawns[type]=(diagnostics.counts.spawns[type]||0)+1;const child=!!origin;const ground=type==='spider';const lane=.76+Math.random()*.13;game.monsters.push({type,hp:TYPES[type].hp,maxHp:TYPES[type].hp,x:origin?.x??(.43+Math.random()*.14),y:origin?.y??(ground?lane:.43+Math.random()*.15),angle:ground?(Math.random()<.5?0:Math.PI):(.25+Math.random()*.5)*Math.PI,age:0,phase:Math.random()*6,dead:false,flash:0,node:monsterNode(type),child,scale:child?.42:1,lane,vx:(Math.random()-.5)*.3,vy:child?.20:0});}
+function begin(duration){if(game)return;/* второй запуск боя на том же устройстве запрещён: отсюда «бой пошёл заново» */stopAudio();startMusic();screen('battle');resize();game={duration,elapsed:0,score:0,kills:0,stuns:0,stunnedUntil:0,monsters:[],sparks:[],spawn:0,last:performance.now(),paused:false,mother:false,boss:null,netClock:0,netWarn:false};$('pause-modal').classList.add('hidden');$('boss-tip').classList.add('hidden');$('street').currentTime=0;$('street').play().catch(()=>{});$('score').textContent='0';$('team-score').textContent='0';$('clock').textContent=timeLabel(duration);if(window.NET&&NET.inRoom()){NET.checkNode().then(ok=>{if(!ok&&game&&!game.nodeWarn){game.nodeWarn=true;toast('Устройство не зарегистрировано в комнате — счёт не попадёт в общий.');}});}requestAnimationFrame(tick);}
+
+
+// Просмотр боя без комнаты: index.html?field=1 (проверить тварей на живом телефоне).
+
+window.__fieldPreview=function(){try{screen('battle');resize();begin(900);return 'started';}catch(e){console.warn('field',e);return String(e);}};
+
+if(/[?&]field=1/.test(location.search))setTimeout(function(){window.__fieldPreview();},800);function spawn(type,origin=null){diagnostics.counts.spawns[type]=(diagnostics.counts.spawns[type]||0)+1;const child=!!origin;const ground=type==='spider';const lane=.76+Math.random()*.13;game.monsters.push({type,hp:TYPES[type].hp,maxHp:TYPES[type].hp,x:origin?.x??(.43+Math.random()*.14),y:origin?.y??(ground?lane:.43+Math.random()*.15),angle:ground?(Math.random()<.5?0:Math.PI):(.25+Math.random()*.5)*Math.PI,age:0,phase:Math.random()*6,dead:false,flash:0,node:monsterNode(type),child,scale:child?.42:1,lane,vx:(Math.random()-.5)*.3,vy:child?.20:0});}
 function animateMonster(m,dt){m.age+=dt;const speed=TYPES[m.type].speed;
 if(m.child&&m.age<.65){m.vy+=.65*dt;m.x+=m.vx*dt;m.y+=m.vy*dt;return;}
 if(m.type==='spider'){const direction=Math.cos(m.angle)>=0?1:-1;m.x+=direction*speed*2.3*dt;m.y+=(m.lane-m.y)*Math.min(1,dt*9);}
@@ -304,7 +310,7 @@ function tick(now){if(!game)return;if(game.paused){game.last=now;requestAnimatio
 game.spawn+=dt;const interval=[1.3,.85,.95,.7,.85][wave];if(wave<4&&game.spawn>=interval&&game.monsters.length<16&&game.elapsed>=game.stunnedUntil){game.spawn=0;const count=wave===1?3:wave===3?2:1;for(let i=0;i<count;i++)spawn(chooseType(wave));}
 game.mother=wave===4;if(window.NET&&NET.inRoom()){game.netClock+=dt;if(game.netClock>=2){game.netClock=0;NET.reportResult({score:game.score,kills:game.kills,stuns:game.stuns}).catch(()=>{if(game&&!game.netWarn){game.netWarn=true;toast('Не удалось отправить счёт — проверьте связь.');}});}}$('clock').textContent=timeLabel(game.duration-game.elapsed);$('score').textContent=game.score;$('team-score').textContent=window.NET&&NET.inRoom()?teamScore+game.score:game.score;
 ctx.clearRect(0,0,width,height);
-if(game.mother){if(!game.boss){game.boss={...monsterNode('mother'),lastTime:0,hitThisCycle:false,burstThisCycle:false,spawnClock:0};videos.mother.currentTime=.12;}positionMonster(game.boss,'mother',width*.5,height*.43,Math.min(height*.65,width*.28));}
+if(game.mother){if(!game.boss){game.boss={t:0,hitThisCycle:false,burstThisCycle:false,spawnClock:0};}game.boss.t+=dt;positionMonster(game.boss,'mother',width*.5,height*.43,Math.min(height*.65,width*.28));}
 for(const m of game.monsters){animateMonster(m,dt);drawMonster(m,size);
 const x=m.x*width,y=m.y*height,actual=size*m.scale;
 if(m.maxHp>1){for(let i=0;i<m.maxHp;i++){ctx.beginPath();ctx.arc(x+(i-(m.maxHp-1)/2)*10,y-actual*.32,3,0,Math.PI*2);ctx.fillStyle=i<m.hp?'#43f1de':'#405c60';ctx.fill();}}
@@ -312,7 +318,7 @@ if(m.flash>0){m.flash-=dt;ctx.strokeStyle='#dffffb';ctx.lineWidth=2;ctx.beginPat
 if(m.x<-.12||m.x>1.12||m.y<-.15||m.y>1.15)m.dead=true;
 }
 game.monsters=game.monsters.filter(m=>!m.dead);
-if(game.mother){const boss=game.boss,t=boss.video.currentTime;if(t<boss.lastTime){boss.hitThisCycle=false;boss.burstThisCycle=false;}boss.lastTime=t;
+if(game.mother){const boss=game.boss,s=SPRITES.mother,dur=s.frames/s.fps,t=(boss.t||0)%dur;if(t<boss.lastTime){boss.hitThisCycle=false;boss.burstThisCycle=false;}boss.lastTime=t;
 if(motherCanHit()&&game.elapsed>=game.stunnedUntil){boss.spawnClock+=dt;if(boss.spawnClock>=.13&&game.monsters.length<36){boss.spawnClock=0;diagnostics.counts.bossBursts++;const types=['spider','sphere','octopus','eye'];const type=types[Math.floor(Math.random()*types.length)];const s=Math.min(height*.65,width*.28);spawn(type,{x:.5+(Math.random()-.5)*.04,y:.43+s*.23/height});}}else boss.spawnClock=0;
 $('boss-tip').classList.toggle('hidden',!motherCanHit());
 }
