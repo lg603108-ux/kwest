@@ -23,7 +23,7 @@ eye:{file:'sprites/eye.webp',cols:8,rows:8,frames:62,cellW:256,cellH:324,fps:15}
 mother:{file:'sprites/mother.webp',cols:8,rows:8,frames:62,cellW:256,cellH:310,fps:15}
 };
 const files=Object.fromEntries(Object.entries(SPRITES).map(([k,v])=>[k,v.file]));
-let sprites={};
+let sprites={},spritePending={};
 const fx={impulse:'sfx_impulse.mp3',spider:'sfx_spider_death.mp3',sphere:'sfx_sphere_death.mp3',octopus:'sfx_octopus_death.mp3',eye:'sfx_eye_death.mp3',mother:'sfx_mother_stun.mp3'};
 function store(k,v){try{localStorage.setItem(k,v);}catch{}}
 function read(k){try{return localStorage.getItem(k);}catch{return null;}}
@@ -42,7 +42,10 @@ window.__accessCode=()=>normCode(($('access-code')&&$('access-code').value)||rea
 function verifyAccess(code,cb){
 try{
 const ready=(firebase.auth().currentUser)?Promise.resolve():firebase.auth().signInAnonymously();
-const check=function(){return firebase.database().ref('accessCodes/'+code).get();};
+const check=function(){return Promise.race([
+firebase.database().ref('accessCodes/'+code).get(),
+new Promise(function(_,rej){setTimeout(function(){rej(new Error('timeout'));},12000);})
+]);};
 ready.then(check)
 .then(function(s){
 const v=s&&s.val();
@@ -271,31 +274,43 @@ if(rulesAudioBtn)rulesAudioBtn.onclick=showBrief;
 // Safari сообщает «загружено» раньше, чем готов рисовать кадр, и одна медленная
 // картинка раньше роняла всю пачку — бой оставался с одними точками здоровья.
 // Теперь каждая картинка грузится отдельно, с повторами, и проверяется пробным кадром.
+// Пробный кадр нужен только чтобы браузер распаковал картинку. Выбрасывать атлас
+// по нему НЕЛЬЗЯ: у глаза и материнской сферы первый кадр полностью прозрачный,
+// и такая проверка оставляла вместо твари круг-заглушку.
 function spriteDraws(im,meta){
   try{
     var c=document.createElement('canvas');c.width=64;c.height=64;
-    var cx=c.getContext('2d');cx.drawImage(im,0,0,meta.cellW,meta.cellH,0,0,64,64);
-    var d=cx.getImageData(0,0,64,64).data,seen=0;
-    for(var i=3;i<d.length;i+=4){if(d[i]>24){seen++;if(seen>20)return true;}}
+    var cx=c.getContext('2d');
+    var frames=[0,Math.floor(meta.frames/2),meta.frames-1];
+    for(var k=0;k<frames.length;k++){
+      var idx=frames[k],sx=(idx%meta.cols)*meta.cellW,sy=Math.floor(idx/meta.cols)*meta.cellH;
+      cx.clearRect(0,0,64,64);
+      cx.drawImage(im,sx,sy,meta.cellW,meta.cellH,0,0,64,64);
+      var d=cx.getImageData(0,0,64,64).data,seen=0;
+      for(var i=3;i<d.length;i+=4){if(d[i]>24){seen++;if(seen>20)return true;}}
+    }
     return false;
   }catch(e){return true;}
 }
 function loadSprite(key){
+  if(sprites[key]||spritePending[key])return Promise.resolve(!!sprites[key]);
   var meta=SPRITES[key],attempt=0;
   return new Promise(function(resolve){
     function next(){
       attempt++;
       var im=new Image(),done=false;
+      spritePending[key]=true;
       function finish(ok){
         if(done)return;done=true;clearTimeout(timer);
-        if(ok){sprites[key]=im;}
+        if(ok){sprites[key]=im;spritePending[key]=false;}
         else if(attempt<3){setTimeout(next,700*attempt);return;}
+        else spritePending[key]=false;
         resolve(!!ok);
       }
       var timer=setTimeout(function(){finish(false);},30000);
       im.onload=function(){
         var dec=(typeof im.decode==='function')?im.decode().catch(function(){}):Promise.resolve();
-        dec.then(function(){finish(spriteDraws(im,meta));});
+        dec.then(function(){finish(!!im.naturalWidth);});
       };
       im.onerror=function(){finish(false);};
       im.src='assets/'+meta.file+(attempt>1?('?r='+attempt):'');
