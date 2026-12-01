@@ -11,7 +11,12 @@ function bossCanHit(elapsed,stunnedUntil){return elapsed>=stunnedUntil&&elapsed%
 function applyHit(monster){if(monster.dead)return{points:0,killed:false};monster.hp--;if(monster.hp<=0){monster.dead=true;return{points:TYPES[monster.type].points,killed:true};}return{points:0,killed:false};}
 const $=id=>document.getElementById(id),asset=name=>'assets/'+encodeURIComponent(name);
 let current='home',player='Игрок',muted=false,game=null,videos={},mediaConfig=null,playing=[];
-const files={spider:'mon_spider_move_green.webm',sphere:'boss_sphere_closed_green 1.webm',octopus:'mon_octopus_move_green.webm',eye:'mon_eye_idle_green.webm',mother:'boss_sphere_closed_green.webm'};
+// Safari на iPhone играет WebM, но выбрасывает прозрачность — тварь становится чёрным прямоугольником.
+// Поэтому Apple-устройствам отдаём HEVC с прозрачностью (.mov), остальным — прежние WebM.
+const WEBM={spider:'mon_spider_move_green.webm',sphere:'boss_sphere_closed_green 1.webm',octopus:'mon_octopus_move_green.webm',eye:'mon_eye_idle_green.webm',mother:'boss_sphere_closed_green.webm'};
+const MOV={spider:'mon_spider_move_green.mov',sphere:'boss_sphere_closed_green 1.mov',octopus:'mon_octopus_move_green.mov',eye:'mon_eye_idle_green.mov',mother:'boss_sphere_closed_green.mov'};
+const IS_APPLE=(function(){const ua=navigator.userAgent||'';return /iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);})();
+let files=IS_APPLE?MOV:WEBM;
 const fx={impulse:'sfx_impulse.mp3',spider:'sfx_spider_death.mp3',sphere:'sfx_sphere_death.mp3',octopus:'sfx_octopus_death.mp3',eye:'sfx_eye_death.mp3',mother:'sfx_mother_stun.mp3'};
 function store(k,v){try{localStorage.setItem(k,v);}catch{}}
 function read(k){try{return localStorage.getItem(k);}catch{return null;}}
@@ -270,7 +275,10 @@ diagnostics.frames??={};diagnostics.frames[key]={callbacks:0,mediaTime:0,present
 if(v.requestVideoFrameCallback){const onFrame=(now,meta)=>{diagnostics.frames[key]={callbacks:diagnostics.frames[key].callbacks+1,mediaTime:meta.mediaTime,presentedFrames:meta.presentedFrames};v.requestVideoFrameCallback(onFrame);};v.requestVideoFrameCallback(onFrame);}
 await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error(name)),25000);v.onloadeddata=()=>{clearTimeout(timeout);resolve();};v.onerror=()=>{clearTimeout(timeout);reject(Error(name));};});
 v.onerror=()=>report('video-error',name,'MediaError '+v.error?.code);v.addEventListener('waiting',()=>report('video-waiting',name,'currentTime '+v.currentTime));loaded[key]=v;
-}));}catch(error){Object.values(loaded).forEach(v=>{v.removeAttribute('src');v.load();});throw error;}
+}));}catch(error){Object.values(loaded).forEach(v=>{v.removeAttribute('src');v.load();});videos={};mediaConfig=null;
+// Клипы для Apple не собрались — молча возвращаемся на WebM, чтобы оборона всё равно шла.
+if(files!==WEBM){files=WEBM;return loadAssets();}
+throw error;}
 videos=loaded;mediaConfig=config;
 }
 $('battle-start').onclick=async()=>{const btn=$('battle-start');btn.disabled=true;$('loading-note').textContent='Подготовка обороны…';try{await loadAssets();if(window.NET&&NET.inRoom()){if(!NET.isCaptain()){toast('Старт обороны даёт капитан.');$('loading-note').textContent='Ждём, когда капитан начнёт оборону…';}else{NET.setPhase('battle',Date.now()+6000,300000);$('loading-note').textContent='Ожидаем общий старт…';}}else{await playSources();begin(300);}}catch(e){toast('Не удалось загрузить: '+e.message);}finally{btn.disabled=false;if(!(window.NET&&NET.inRoom()))$('loading-note').textContent='';}};
