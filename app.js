@@ -298,7 +298,7 @@ function loadSprite(key){
         dec.then(function(){finish(spriteDraws(im,meta));});
       };
       im.onerror=function(){finish(false);};
-      im.src=asset(meta.file)+(attempt>1?('?r='+attempt):'');
+      im.src='assets/'+meta.file+(attempt>1?('?r='+attempt):'');
     }
     next();
   });
