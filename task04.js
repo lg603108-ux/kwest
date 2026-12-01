@@ -37,6 +37,13 @@ if(warmEl.getAttribute('data-src')===src)return;
 warmEl.setAttribute('data-src',src);
 try{warmEl.src=src;warmEl.load();}catch(e){}
 }
+function releaseWarm(){
+// iPhone играет одно видео за раз: скрытый предзагрузочный плеер занимает это
+// место, и настоящий клип остаётся чёрным. Перед показом освобождаем его.
+if(!warmEl)return;
+try{warmEl.pause();warmEl.removeAttribute('src');warmEl.load();warmEl.remove();}catch(e){}
+warmEl=null;
+}
 function mount(container){
 if(root)unmount();
 active=true;mediaKey='';mediaRetries=0;starting=false;resultKey='';advanceKey='';sfxCfKey='';sfxAtKey='';stageKey='';resSfxKey='';finalSfxDone=false;answerRound=-1;stopMusic();
@@ -357,7 +364,7 @@ if((task.stage||'')==='clip')captainClipEnded(true);
 },wait);
 }
 function scheduleMedia(src,at,key,opts){
-stopMedia();mediaKey=key;mediaRetries=0;video.src=src;
+stopMedia();releaseWarm();mediaKey=key;mediaRetries=0;video.src=src;
 video.muted=!!(opts&&opts.intro)&&!cap();
 video.onloadedmetadata=function(){
 // Перемотку к общему времени делаем только для длинной инструкции. Короткий клип
@@ -383,7 +390,7 @@ const p=video.play();
 if(!p||!p.then){status('');hideMediaBtn();return;}
 p.then(function(){if(!active||mediaKey!==key)return;status('');hideMediaBtn();},function(){
 if(!active||mediaKey!==key)return;
-video.muted=true;video.play().catch(function(){});
+video.muted=true;video.play().then(function(){setTimeout(function(){try{video.muted=false;}catch(e){}},150);},function(){});
 status('');
 });
 };
@@ -392,7 +399,7 @@ if(video.readyState>=2){go();return;}
 let fired=false;
 const once=function(){if(fired)return;fired=true;video.removeEventListener('loadeddata',once);go();};
 video.addEventListener('loadeddata',once);
-setTimeout(function(){if(fired)return;fired=true;video.removeEventListener('loadeddata',once);go();},4000);
+setTimeout(function(){if(fired)return;fired=true;video.removeEventListener('loadeddata',once);if(!video||video.readyState<2)status('Загружаем клип…');go();},15000);
 };
 video.onclick=function(){beginPlay();};
 const begin=function(){beginPlay();};

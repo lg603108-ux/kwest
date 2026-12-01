@@ -140,7 +140,8 @@ CHECKS.push({name:'Какие форматы видео понимает тел�
   return Promise.resolve();
 }});
 
-CHECKS.push({name:'Прозрачность WebM (твари обороны)',run:function(){
+CHECKS.push({name:'Прозрачность WebM (старый формат, в игре не используется)',run:function(){
+  line('Это проверка СТАРОГО формата: в игре твари — картинки. На iPhone может быть красным, это норма.','warn');
   var v=mkVideo(A+'mon_spider_move_green.webm',true);var started=t0();
   return waitEvent(v,'loadeddata',25000).then(function(){
     var ms=t0()-started;
@@ -186,6 +187,25 @@ CHECKS.push({name:'Твари в обороне (картинки с прозр�
   });
 }});
 
+CHECKS.push({name:'Твари: кадр рисуется как в бою',run:function(){
+  return new Promise(function(done){
+    var im=new Image();
+    im.onload=function(){
+      try{
+        var c=document.createElement('canvas');c.width=120;c.height=104;
+        var cx=c.getContext('2d');cx.drawImage(im,0,0,256,220,14,14,92,84);
+        var d=cx.getImageData(0,0,120,104).data,seen=0;
+        for(var i=3;i<d.length;i+=4){if(d[i]>24)seen++;}
+        if(seen>200)line('Твари: кадр рисуется на экране как в бою ('+seen+' точек) — видно будет','ok');
+        else line('Твари: картинка есть, но кадр НЕ рисуется ('+seen+' точек) — на экране будет пусто','bad');
+      }catch(e){line('Твари: кадр не прочитать ('+e.message+')','warn');}
+      done();
+    };
+    im.onerror=function(){line('Картинки тварей не загрузились (assets/sprites/spider.webp)','bad');done();};
+    im.src=A+'sprites/spider.webp?probe='+Date.now();
+  });
+}});
+
 CHECKS.push({name:'Видео химеры (mp4)',run:function(){
   var v=mkVideo(A+'chimera_01_aist_volk.mp4',true);var started=t0();
   return waitEvent(v,'loadeddata',25000).then(function(){
@@ -223,7 +243,8 @@ CHECKS.push({name:'Десять клипов подряд в одном плее
   });
 }});
 
-CHECKS.push({name:'Шесть видео одновременно (как в обороне)',run:function(){
+CHECKS.push({name:'Шесть видео одновременно (старый формат, в игре не используется)',run:function(){
+  line('Проверка СТАРОГО формата: в обороне теперь картинки, видео разом не нужны.','warn');
   var srcs=[A+'defense_street.mp4',A+'mon_spider_move_green.webm',A+'mon_octopus_move_green.webm',A+'mon_eye_idle_green.webm',A+'boss_sphere_closed_green.webm',A+'chimera_01_aist_volk.mp4'];
   var els=[],i;
   for(i=0;i<srcs.length;i++)els.push(mkVideo(srcs[i],true));
@@ -266,7 +287,7 @@ CHECKS.push({name:'QR-код комнаты',run:function(){
     new QRCode(box,{text:location.origin+location.pathname+'?room=test',width:104,height:104,correctLevel:QRCode.CorrectLevel.M});
     var cv=box.querySelector('canvas')||box.querySelector('img');
     var w=cv?(cv.width||cv.naturalWidth||0):0;
-    var shown=box.getBoundingClientRect().width;
+    var shown=(cv&&cv.getBoundingClientRect?cv.getBoundingClientRect().width:0)||box.getBoundingClientRect().width;
     line('QR в окне: рисуется как '+w+' пикселей, показывается на '+Math.round(shown)+' пикселей');
     if(w&&shown>w*1.5)line('Картинка QR растягивается в '+((shown/w).toFixed(1))+' раза — на телефоне выглядит размытой, камера может не прочитать','warn');
     else line('Размер QR в порядке');

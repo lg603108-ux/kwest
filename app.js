@@ -267,27 +267,63 @@ $('start').onclick=()=>{goFullscreen();movie('prologue_volt_city.mp4','ПРОЛ�
 const repeatIntroBtn=$('repeat-intro'),rulesAudioBtn=$('rules-audio');
 if(repeatIntroBtn)repeatIntroBtn.onclick=intro;
 if(rulesAudioBtn)rulesAudioBtn.onclick=showBrief;
+// ---- Загрузка атласов тварей: терпимо к медленной сети и к Safari на iPhone ----
+// Safari сообщает «загружено» раньше, чем готов рисовать кадр, и одна медленная
+// картинка раньше роняла всю пачку — бой оставался с одними точками здоровья.
+// Теперь каждая картинка грузится отдельно, с повторами, и проверяется пробным кадром.
+function spriteDraws(im,meta){
+  try{
+    var c=document.createElement('canvas');c.width=64;c.height=64;
+    var cx=c.getContext('2d');cx.drawImage(im,0,0,meta.cellW,meta.cellH,0,0,64,64);
+    var d=cx.getImageData(0,0,64,64).data,seen=0;
+    for(var i=3;i<d.length;i+=4){if(d[i]>24){seen++;if(seen>20)return true;}}
+    return false;
+  }catch(e){return true;}
+}
+function loadSprite(key){
+  var meta=SPRITES[key],attempt=0;
+  return new Promise(function(resolve){
+    function next(){
+      attempt++;
+      var im=new Image(),done=false;
+      function finish(ok){
+        if(done)return;done=true;clearTimeout(timer);
+        if(ok){sprites[key]=im;}
+        else if(attempt<3){setTimeout(next,700*attempt);return;}
+        resolve(!!ok);
+      }
+      var timer=setTimeout(function(){finish(false);},30000);
+      im.onload=function(){
+        var dec=(typeof im.decode==='function')?im.decode().catch(function(){}):Promise.resolve();
+        dec.then(function(){finish(spriteDraws(im,meta));});
+      };
+      im.onerror=function(){finish(false);};
+      im.src=asset(meta.file)+(attempt>1?('?r='+attempt):'');
+    }
+    next();
+  });
+}
+function retrySprite(key){if(!SPRITES[key]||sprites[key])return;loadSprite(key);}
 async function loadAssets(){
 if(mediaConfig)return;
 // Покадровая анимация: пять картинок-атласов с прозрачностью вместо пяти видео.
 // Так одинаково работает и на iPhone, и на Android, и не упирается в лимит видео.
 const config={"motherOpenStart":1.5,"motherOpenEnd":2.8,"crops":{}};
-const loaded=Object.fromEntries(await Promise.all(Object.entries(SPRITES).map(function(entry){
-  return new Promise(function(resolve,reject){
-    var key=entry[0],meta=entry[1],im=new Image(),timer=setTimeout(function(){reject(Error(meta.file));},20000);
-    im.onload=function(){clearTimeout(timer);resolve([key,im]);};
-    im.onerror=function(){clearTimeout(timer);reject(Error(meta.file));};
-    im.src=asset(meta.file);
-  });
-})));
-sprites=loaded;mediaConfig=config;
+mediaConfig=config;
+await Promise.all(Object.keys(SPRITES).map(loadSprite));
 }
 $('battle-start').onclick=async()=>{const btn=$('battle-start');btn.disabled=true;$('loading-note').textContent='Подготовка обороны…';try{await loadAssets();if(window.NET&&NET.inRoom()){if(!NET.isCaptain()){toast('Старт обороны даёт капитан.');$('loading-note').textContent='Ждём, когда капитан начнёт оборону…';}else{NET.setPhase('battle',Date.now()+6000,300000);$('loading-note').textContent='Ожидаем общий старт…';}}else{await playSources();begin(300);}}catch(e){toast('Не удалось загрузить: '+e.message);}finally{btn.disabled=false;if(!(window.NET&&NET.inRoom()))$('loading-note').textContent='';}};
 function stopMonsters(){Object.values(videos).forEach(v=>v.pause());$('monsters').replaceChildren();}
 async function playSources(){return Promise.resolve();}
 function monsterNode(key){return{};}
 const animationRates={spider:1,octopus:1,eye:1,sphere:1,mother:1};
-function positionMonster(node,key,x,y,size){const s=SPRITES[key],im=sprites[key];if(!s||!im)return;const t=(node&&typeof node.t==='number'?node.t:0);const idx=Math.floor(t*s.fps)%s.frames;const sx=(idx%s.cols)*s.cellW,sy=Math.floor(idx/s.cols)*s.cellH;const scale=size/Math.max(s.cellW,s.cellH);/* рисуем только по целым пикселям: дробный край давал сглаженную полосу на телефоне */const dw=Math.round(s.cellW*scale),dh=Math.round(s.cellH*scale),dx=Math.round(x-dw/2),dy=Math.round(y-dh/2);ctx.drawImage(im,sx,sy,s.cellW,s.cellH,dx,dy,dw,dh);}
+function drawSpriteFallback(key,x,y,size){
+  // Если картинка не готова — рисуем заметный силуэт, но не пустоту.
+  const c={spider:'#7a3fa0',sphere:'#2fb7c9',octopus:'#3f8f78',eye:'#c94a4a',mother:'#9b3ad0'}[key]||'#59d6c9';
+  ctx.save();ctx.globalAlpha=.92;ctx.fillStyle=c;
+  ctx.beginPath();ctx.ellipse(x,y,size*.34,size*.30,0,0,Math.PI*2);ctx.fill();ctx.restore();
+}
+function positionMonster(node,key,x,y,size){const s=SPRITES[key],im=sprites[key];if(!s)return;if(!im){retrySprite(key);drawSpriteFallback(key,x,y,size);return;}const t=(node&&typeof node.t==='number'?node.t:0);const idx=Math.floor(t*s.fps)%s.frames;const sx=(idx%s.cols)*s.cellW,sy=Math.floor(idx/s.cols)*s.cellH;const scale=size/Math.max(s.cellW,s.cellH);/* рисуем только по целым пикселям: дробный край давал сглаженную полосу на телефоне */const dw=Math.round(s.cellW*scale),dh=Math.round(s.cellH*scale),dx=Math.round(x-dw/2),dy=Math.round(y-dh/2);ctx.drawImage(im,sx,sy,s.cellW,s.cellH,dx,dy,dw,dh);}
 function motherCanHit(){if(!game||!game.boss||game.elapsed<game.stunnedUntil)return false;const s=SPRITES.mother,dur=s.frames/s.fps,t=(game.boss.t||0)%dur;return t>=mediaConfig.motherOpenStart&&t<=mediaConfig.motherOpenEnd&&!game.boss.hitThisCycle;}
 const canvas=$('field'),ctx=canvas.getContext('2d');let width=0,height=0;
 function resize(){const r=canvas.getBoundingClientRect();width=r.width||innerWidth;height=r.height||innerHeight;const dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
@@ -297,7 +333,7 @@ function begin(duration){if(game)return;/* второй запуск боя на
 
 // Просмотр боя без комнаты: index.html?field=1 (проверить тварей на живом телефоне).
 
-window.__fieldPreview=function(){try{screen('battle');resize();begin(900);return 'started';}catch(e){console.warn('field',e);return String(e);}};
+window.__fieldPreview=function(){try{return loadAssets().then(function(){screen('battle');resize();begin(900);return 'started';}).catch(function(e){console.warn('field',e);return String(e);});}catch(e){console.warn('field',e);return String(e);}};
 
 if(/[?&]field=1/.test(location.search))setTimeout(function(){window.__fieldPreview();},800);function spawn(type,origin=null){diagnostics.counts.spawns[type]=(diagnostics.counts.spawns[type]||0)+1;const child=!!origin;const ground=type==='spider';const lane=.76+Math.random()*.13;game.monsters.push({type,hp:TYPES[type].hp,maxHp:TYPES[type].hp,x:origin?.x??(.43+Math.random()*.14),y:origin?.y??(ground?lane:.43+Math.random()*.15),angle:ground?(Math.random()<.5?0:Math.PI):(.25+Math.random()*.5)*Math.PI,age:0,phase:Math.random()*6,dead:false,flash:0,node:monsterNode(type),child,scale:child?.42:1,lane,vx:(Math.random()-.5)*.3,vy:child?.20:0});}
 function animateMonster(m,dt){m.age+=dt;const speed=TYPES[m.type].speed;
