@@ -91,10 +91,12 @@ def build(key, name, crop):
 
 if __name__ == "__main__":
     meta = {}
+    sizes = {}
     for k, (name, crop) in CLIPS.items():
         m = build(k, name, crop)
         if m:
             meta[k] = {kk: vv for kk, vv in m.items() if kk != "bytes"}
+            sizes[k] = m.get("bytes", 0)
     with open(os.path.join(OUT, "atlas.json"), "w", encoding="utf-8") as fh:
         json.dump(meta, fh, ensure_ascii=False, indent=1)
-    print("\nИТОГО:", {k: v["bytes"] // 1024 for k, v in meta.items()}, "КБ")
+    print("\nИТОГО:", {k: round(v / 1024) for k, v in sizes.items()}, "КБ")
