@@ -364,3 +364,20 @@ body[data-screen="task02"] #impulse-plaque:not(.in-row){right:auto;left:calc(50%
 body.t7-fin .t7-lab-btn{top:calc(175px + env(safe-area-inset-top));bottom:auto}
 /* на маленьких экранах высоты хватает: табличка 64–101, рамка 118–164, кнопка 178–230 */
 /* 28.11: правила .imp-btn-wrap убраны вместе с отменой переноса кнопки в отдельный контейнер */
+
+/* ==== Видимая область телефона (iPhone: панели Safari и «вырез») ====
+   Высота и верх берутся из visualViewport в viewport-fix.js (--app-h, --app-top).
+   Отступы под вырез и нижнюю панель — safe-area. */
+#app{
+  top:var(--app-top,0px)!important;
+  bottom:auto!important;
+  height:var(--app-h,100dvh)!important;
+  padding-top:env(safe-area-inset-top);
+  padding-bottom:env(safe-area-inset-bottom);
+  padding-left:env(safe-area-inset-left);
+  padding-right:env(safe-area-inset-right);
+}
+/* Прокручиваемые экраны: содержимое центрируем отступами, а не align-items:center.
+   При align-items:center длинная карточка «уезжает» вверх и верх обрезается без прокрутки. */
+#home,#lobby,#brief,#result,#role{align-items:flex-start;justify-content:center;overscroll-behavior:contain}
+#home>.home-card,#lobby>.glass,#brief>.glass,#result>.glass,#role>.brief-card{margin:auto}
