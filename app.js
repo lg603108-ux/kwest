@@ -348,9 +348,11 @@ function begin(duration){if(game)return;/* второй запуск боя на
 
 // Просмотр боя без комнаты: index.html?field=1 (проверить тварей на живом телефоне).
 
-window.__fieldPreview=function(){try{return loadAssets().then(function(){screen('battle');resize();begin(900);return 'started';}).catch(function(e){console.warn('field',e);return String(e);});}catch(e){console.warn('field',e);return String(e);}};
+window.__fieldPreview=function(){try{toast('Загрузка тварей…');return loadAssets().then(function(){screen('battle');resize();begin(900);return 'started';}).catch(function(e){console.warn('field',e);return String(e);});}catch(e){console.warn('field',e);return String(e);}};
 
-if(/[?&]field=1/.test(location.search))setTimeout(function(){window.__fieldPreview();},800);function spawn(type,origin=null){diagnostics.counts.spawns[type]=(diagnostics.counts.spawns[type]||0)+1;const child=!!origin;const ground=type==='spider';const lane=.76+Math.random()*.13;game.monsters.push({type,hp:TYPES[type].hp,maxHp:TYPES[type].hp,x:origin?.x??(.43+Math.random()*.14),y:origin?.y??(ground?lane:.43+Math.random()*.15),angle:ground?(Math.random()<.5?0:Math.PI):(.25+Math.random()*.5)*Math.PI,age:0,phase:Math.random()*6,dead:false,flash:0,node:monsterNode(type),child,scale:child?.42:1,lane,vx:(Math.random()-.5)*.3,vy:child?.20:0});}
+if(/[?&]field=1/.test(location.search))setTimeout(function(){window.__fieldPreview();},800);
+// Атласы тварей прогреваем заранее, чтобы бой начинался без ожидания.
+setTimeout(function(){try{loadAssets().catch(function(){});}catch(e){}},3000);function spawn(type,origin=null){diagnostics.counts.spawns[type]=(diagnostics.counts.spawns[type]||0)+1;const child=!!origin;const ground=type==='spider';const lane=.76+Math.random()*.13;game.monsters.push({type,hp:TYPES[type].hp,maxHp:TYPES[type].hp,x:origin?.x??(.43+Math.random()*.14),y:origin?.y??(ground?lane:.43+Math.random()*.15),angle:ground?(Math.random()<.5?0:Math.PI):(.25+Math.random()*.5)*Math.PI,age:0,phase:Math.random()*6,dead:false,flash:0,node:monsterNode(type),child,scale:child?.42:1,lane,vx:(Math.random()-.5)*.3,vy:child?.20:0});}
 function animateMonster(m,dt){m.age+=dt;const speed=TYPES[m.type].speed;
 if(m.child&&m.age<.65){m.vy+=.65*dt;m.x+=m.vx*dt;m.y+=m.vy*dt;return;}
 if(m.type==='spider'){const direction=Math.cos(m.angle)>=0?1:-1;m.x+=direction*speed*2.3*dt;m.y+=(m.lane-m.y)*Math.min(1,dt*9);}
