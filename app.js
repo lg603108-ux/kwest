@@ -39,6 +39,11 @@ window.__accessCode=()=>normCode(($('access-code')&&$('access-code').value)||rea
 // Проверка по базе: код должен существовать и не быть использованным.
 // Одноразовый сгорает только когда команда дошла до финального экрана (решение автора):
 // техническая неполадка код не сжигает.
+// Анонимный вход в базу готовим сразу после открытия страницы: иначе первая же
+// проверка кода ждёт установления соединения и вход «висит».
+setTimeout(function(){
+  try{if(window.firebase&&firebase.auth&&!firebase.auth().currentUser)firebase.auth().signInAnonymously().catch(function(){});}catch(e){}
+},800);
 function verifyAccess(code,cb){
 try{
 const ready=(firebase.auth().currentUser)?Promise.resolve():firebase.auth().signInAnonymously();
@@ -158,16 +163,25 @@ $('entry').onsubmit=e=>{
   // Обычный заход: код покупки обязателен — без него на сайт не пускаем.
   const code=normCode($('access-code').value);
   if(!code){entryError('Введите код покупки.');const f=$('access-code');if(f)f.focus();return;}
-  entryError('Проверяем код…');
-  player=name;store('anomaly-name',player);
-  verifyAccess(code,function(ok,msg){
-    if(!ok){entryError(msg||'Код не подошёл.');return;}
-    entryError('');
-    accessOk=true;
-    store('anomaly-buyer','1');
-    store('anomaly-code',code);
+  player=name;store('anomaly-name',player);store('anomaly-code',code);
+  const letIn=function(){
+    entryError('');accessOk=true;store('anomaly-buyer','1');
     const hidden=$('access-code');if(hidden)hidden.value=code;
     enterAs();
+  };
+  const reject=function(msg){
+    accessOk=false;screen('home');entryError(msg||'Код не подошёл.');
+  };
+  // Вход не ждёт базу: раньше здесь висело «Проверяем код…», пока не ответит сервер.
+  // Пускаем сразу, а проверку кода ведём параллельно; если код плохой — вернём на вход.
+  if(read('anomaly-code-ok')===code){
+    letIn();
+    verifyAccess(code,function(ok,msg){if(!ok)reject(msg);});
+    return;
+  }
+  letIn();
+  verifyAccess(code,function(ok,msg){
+    if(!ok)reject(msg);else store('anomaly-code-ok',code);
   });
 };
 // У игрока по ссылке поле кода доступа скрыто: он вводит только имя.
