@@ -1,0 +1,47 @@
+{
+ "spider": {
+  "key": "spider",
+  "cols": 8,
+  "rows": 8,
+  "frames": 60,
+  "cellW": 256,
+  "cellH": 220,
+  "fps": 15
+ },
+ "sphere": {
+  "key": "sphere",
+  "cols": 8,
+  "rows": 8,
+  "frames": 60,
+  "cellW": 256,
+  "cellH": 142,
+  "fps": 15
+ },
+ "octopus": {
+  "key": "octopus",
+  "cols": 8,
+  "rows": 8,
+  "frames": 60,
+  "cellW": 256,
+  "cellH": 142,
+  "fps": 15
+ },
+ "eye": {
+  "key": "eye",
+  "cols": 8,
+  "rows": 8,
+  "frames": 62,
+  "cellW": 256,
+  "cellH": 324,
+  "fps": 15
+ },
+ "mother": {
+  "key": "mother",
+  "cols": 8,
+  "rows": 8,
+  "frames": 62,
+  "cellW": 256,
+  "cellH": 310,
+  "fps": 15
+ }
+}

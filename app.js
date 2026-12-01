@@ -11,12 +11,19 @@ function bossCanHit(elapsed,stunnedUntil){return elapsed>=stunnedUntil&&elapsed%
 function applyHit(monster){if(monster.dead)return{points:0,killed:false};monster.hp--;if(monster.hp<=0){monster.dead=true;return{points:TYPES[monster.type].points,killed:true};}return{points:0,killed:false};}
 const $=id=>document.getElementById(id),asset=name=>'assets/'+encodeURIComponent(name);
 let current='home',player='Игрок',muted=false,game=null,videos={},mediaConfig=null,playing=[];
-// Safari на iPhone играет WebM, но выбрасывает прозрачность — тварь становится чёрным прямоугольником.
-// Поэтому Apple-устройствам отдаём HEVC с прозрачностью (.mov), остальным — прежние WebM.
-const WEBM={spider:'mon_spider_move_green.webm',sphere:'boss_sphere_closed_green 1.webm',octopus:'mon_octopus_move_green.webm',eye:'mon_eye_idle_green.webm',mother:'boss_sphere_closed_green.webm'};
-const MOV={spider:'mon_spider_move_green.mov',sphere:'boss_sphere_closed_green 1.mov',octopus:'mon_octopus_move_green.mov',eye:'mon_eye_idle_green.mov',mother:'boss_sphere_closed_green.mov'};
-const IS_APPLE=(function(){const ua=navigator.userAgent||'';return /iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);})();
-let files=IS_APPLE?MOV:WEBM;
+// Твари рисуются покадровой анимацией с настоящей прозрачностью (атласы WebP).
+// Видео для тварей больше не используется: Safari на iPhone играет WebM, но выбрасывает
+// альфа-канал, и тварь становится чёрным прямоугольником. Атласы собирает
+// tools/sprites/build_sprites.py из тех же клипов; сетка кадров описана ниже.
+const SPRITES={
+spider:{file:'sprites/spider.webp',cols:8,rows:8,frames:60,cellW:256,cellH:220,fps:15},
+sphere:{file:'sprites/sphere.webp',cols:8,rows:8,frames:60,cellW:256,cellH:142,fps:15},
+octopus:{file:'sprites/octopus.webp',cols:8,rows:8,frames:60,cellW:256,cellH:142,fps:15},
+eye:{file:'sprites/eye.webp',cols:8,rows:8,frames:62,cellW:256,cellH:324,fps:15},
+mother:{file:'sprites/mother.webp',cols:8,rows:8,frames:60,cellW:256,cellH:310,fps:15}
+};
+const files=Object.fromEntries(Object.entries(SPRITES).map(([k,v])=>[k,v.file]));
+let sprites={};
 const fx={impulse:'sfx_impulse.mp3',spider:'sfx_spider_death.mp3',sphere:'sfx_sphere_death.mp3',octopus:'sfx_octopus_death.mp3',eye:'sfx_eye_death.mp3',mother:'sfx_mother_stun.mp3'};
 function store(k,v){try{localStorage.setItem(k,v);}catch{}}
 function read(k){try{return localStorage.getItem(k);}catch{return null;}}
@@ -262,31 +269,25 @@ if(repeatIntroBtn)repeatIntroBtn.onclick=intro;
 if(rulesAudioBtn)rulesAudioBtn.onclick=showBrief;
 async function loadAssets(){
 if(mediaConfig)return;
-// Кадры клипов тварей подрезаны на 10 пикселей внутрь: по периметру кадра у вырезания
-// осталась полупрозрачная кромка, и на телефоне она видна тонкими полосками по краю
-// нарисованного прямоугольника. Обрезка симметричная — тварь остаётся ровно по центру.
-const config={"motherOpenStart":1.5,"motherOpenEnd":2.8,"crops":{"spider":[276,10,1230,1060],"sphere":[16,16,1888,1048],"octopus":[16,16,1888,1048],"eye":[560,48,779,983],"mother":[527,10,864,1044]}};
-const loaded={};
-try{await Promise.all(Object.entries(files).map(async([key,name])=>{
-const v=document.createElement('video');v.src=asset(name);v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
-let rack=$('video-source-rack');if(!rack){rack=document.createElement('div');rack.id='video-source-rack';rack.style.cssText='position:fixed;left:0;bottom:0;z-index:1;display:flex;pointer-events:none;opacity:0.01';document.body.append(rack);}
-v.style.cssText='width:4px;height:4px;object-fit:contain';rack.append(v);
-diagnostics.frames??={};diagnostics.frames[key]={callbacks:0,mediaTime:0,presentedFrames:0};
-if(v.requestVideoFrameCallback){const onFrame=(now,meta)=>{diagnostics.frames[key]={callbacks:diagnostics.frames[key].callbacks+1,mediaTime:meta.mediaTime,presentedFrames:meta.presentedFrames};v.requestVideoFrameCallback(onFrame);};v.requestVideoFrameCallback(onFrame);}
-await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error(name)),25000);v.onloadeddata=()=>{clearTimeout(timeout);resolve();};v.onerror=()=>{clearTimeout(timeout);reject(Error(name));};});
-v.onerror=()=>report('video-error',name,'MediaError '+v.error?.code);v.addEventListener('waiting',()=>report('video-waiting',name,'currentTime '+v.currentTime));loaded[key]=v;
-}));}catch(error){Object.values(loaded).forEach(v=>{v.removeAttribute('src');v.load();});videos={};mediaConfig=null;
-// Клипы для Apple не собрались — молча возвращаемся на WebM, чтобы оборона всё равно шла.
-if(files!==WEBM){files=WEBM;return loadAssets();}
-throw error;}
-videos=loaded;mediaConfig=config;
+// Покадровая анимация: пять картинок-атласов с прозрачностью вместо пяти видео.
+// Так одинаково работает и на iPhone, и на Android, и не упирается в лимит видео.
+const config={"motherOpenStart":1.5,"motherOpenEnd":2.8,"crops":{}};
+const loaded=Object.fromEntries(await Promise.all(Object.entries(SPRITES).map(function(entry){
+  return new Promise(function(resolve,reject){
+    var key=entry[0],meta=entry[1],im=new Image(),timer=setTimeout(function(){reject(Error(meta.file));},20000);
+    im.onload=function(){clearTimeout(timer);resolve([key,im]);};
+    im.onerror=function(){clearTimeout(timer);reject(Error(meta.file));};
+    im.src=asset(meta.file);
+  });
+})));
+sprites=loaded;mediaConfig=config;
 }
 $('battle-start').onclick=async()=>{const btn=$('battle-start');btn.disabled=true;$('loading-note').textContent='Подготовка обороны…';try{await loadAssets();if(window.NET&&NET.inRoom()){if(!NET.isCaptain()){toast('Старт обороны даёт капитан.');$('loading-note').textContent='Ждём, когда капитан начнёт оборону…';}else{NET.setPhase('battle',Date.now()+6000,300000);$('loading-note').textContent='Ожидаем общий старт…';}}else{await playSources();begin(300);}}catch(e){toast('Не удалось загрузить: '+e.message);}finally{btn.disabled=false;if(!(window.NET&&NET.inRoom()))$('loading-note').textContent='';}};
 function stopMonsters(){Object.values(videos).forEach(v=>v.pause());$('monsters').replaceChildren();}
 async function playSources(){await Promise.all(Object.entries(videos).map(async([key,v])=>{try{await v.play();}catch(e){report('video-play',files[key],e);throw Error(files[key]+' — '+e.name);}}));}
 function monsterNode(key){return{video:videos[key]};}
 const animationRates={spider:1,octopus:1,eye:1,sphere:1,mother:1};
-function positionMonster(node,key,x,y,size){const v=videos[key];if(v.readyState<2)return;const crop=mediaConfig.crops[key],scale=size/Math.max(crop[2],crop[3]);/* рисуем только по целым пикселям: дробный край давал сглаженную полосу на телефоне */const dw=Math.round(crop[2]*scale),dh=Math.round(crop[3]*scale),dx=Math.round(x-dw/2),dy=Math.round(y-dh/2);ctx.drawImage(v,crop[0],crop[1],crop[2],crop[3],dx,dy,dw,dh);}
+function positionMonster(node,key,x,y,size){const s=SPRITES[key],im=sprites[key];if(!s||!im)return;const t=(node&&typeof node.t==='number'?node.t:0);const idx=Math.floor(t*s.fps)%s.frames;const sx=(idx%s.cols)*s.cellW,sy=Math.floor(idx/s.cols)*s.cellH;const scale=size/Math.max(s.cellW,s.cellH);/* рисуем только по целым пикселям: дробный край давал сглаженную полосу на телефоне */const dw=Math.round(s.cellW*scale),dh=Math.round(s.cellH*scale),dx=Math.round(x-dw/2),dy=Math.round(y-dh/2);ctx.drawImage(im,sx,sy,s.cellW,s.cellH,dx,dy,dw,dh);}
 function motherCanHit(){if(!game||!game.boss||game.elapsed<game.stunnedUntil)return false;const t=game.boss.video.currentTime;return t>=mediaConfig.motherOpenStart&&t<=mediaConfig.motherOpenEnd&&!game.boss.hitThisCycle;}
 const canvas=$('field'),ctx=canvas.getContext('2d');let width=0,height=0;
 function resize(){const r=canvas.getBoundingClientRect();width=r.width||innerWidth;height=r.height||innerHeight;const dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
@@ -298,7 +299,7 @@ if(m.child&&m.age<.65){m.vy+=.65*dt;m.x+=m.vx*dt;m.y+=m.vy*dt;return;}
 if(m.type==='spider'){const direction=Math.cos(m.angle)>=0?1:-1;m.x+=direction*speed*2.3*dt;m.y+=(m.lane-m.y)*Math.min(1,dt*9);}
 else{m.x+=Math.cos(m.angle)*speed*1.5*dt;m.y+=Math.sin(m.angle)*speed*1.5*dt;if(m.type==='eye')m.angle+=Math.sin(m.age*3+m.phase)*1.7*dt;if(m.type==='octopus')m.x+=Math.sin(m.age*4+m.phase)*.055*dt;}
 }
-function drawMonster(m,size){/* целые координаты: дробное смещение давало сглаженную полосу по краю кадра на телефоне */const x=Math.round(m.x*width),y=Math.round(m.y*height);const actual=size*m.scale;ctx.save();ctx.translate(x,y);let bob=m.type==='spider'?Math.sin(m.age*17+m.phase)*actual*.012:Math.sin(m.age*7+m.phase)*actual*.025;let tilt=m.type==='spider'?Math.sin(m.age*13+m.phase)*.025:Math.sin(m.age*5+m.phase)*.06;ctx.rotate(tilt);if(m.type==='spider'){ctx.save();ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(0,actual*.32,actual*.36,actual*.06,0,0,Math.PI*2);ctx.fill();ctx.restore();}positionMonster(m.node,m.type,0,bob,actual);ctx.restore();}
+function drawMonster(m,size){/* целые координаты: дробное смещение давало сглаженную полосу по краю кадра на телефоне */const x=Math.round(m.x*width),y=Math.round(m.y*height);const actual=size*m.scale;ctx.save();ctx.translate(x,y);let bob=m.type==='spider'?Math.sin(m.age*17+m.phase)*actual*.012:Math.sin(m.age*7+m.phase)*actual*.025;let tilt=m.type==='spider'?Math.sin(m.age*13+m.phase)*.025:Math.sin(m.age*5+m.phase)*.06;ctx.rotate(tilt);if(m.type==='spider'){ctx.save();ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(0,actual*.32,actual*.36,actual*.06,0,0,Math.PI*2);ctx.fill();ctx.restore();}positionMonster({t:m.age+m.phase},m.type,0,bob,actual);ctx.restore();}
 function tick(now){if(!game)return;if(game.paused){game.last=now;requestAnimationFrame(tick);return;}const dt=Math.min((now-game.last)/1000,.1);game.last=now;game.elapsed+=dt;if(game.elapsed>=game.duration){finish();return;}const wave=waveAt(game.elapsed,game.duration),size=Math.max(90,width*.14);
 game.spawn+=dt;const interval=[1.3,.85,.95,.7,.85][wave];if(wave<4&&game.spawn>=interval&&game.monsters.length<16&&game.elapsed>=game.stunnedUntil){game.spawn=0;const count=wave===1?3:wave===3?2:1;for(let i=0;i<count;i++)spawn(chooseType(wave));}
 game.mother=wave===4;if(window.NET&&NET.inRoom()){game.netClock+=dt;if(game.netClock>=2){game.netClock=0;NET.reportResult({score:game.score,kills:game.kills,stuns:game.stuns}).catch(()=>{if(game&&!game.netWarn){game.netWarn=true;toast('Не удалось отправить счёт — проверьте связь.');}});}}$('clock').textContent=timeLabel(game.duration-game.elapsed);$('score').textContent=game.score;$('team-score').textContent=window.NET&&NET.inRoom()?teamScore+game.score:game.score;
