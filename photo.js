@@ -8,9 +8,10 @@
 
   const LS_FREE = 'anomaly_chimera_free_used_v1';
 
-  // Пока идёт тестирование — один бесплатный кадр не ограничиваем.
-  // Вернуть true перед показом людям.
-  const FREE_LIMIT_ENABLED = false;
+  // Один бесплатный кадр на устройство: после него экран «кадр уже сделан».
+  // Счётчик пока на устройстве (localStorage); при подключении платежей переедет
+  // на сервер — см. ТЗ, раздел 22.10.
+  const FREE_LIMIT_ENABLED = true;
 
   const $ = (id) => document.getElementById(id);
   const screens = ['s-offer', 's-preview', 's-wait', 's-result', 's-used', 's-closed'];
@@ -255,7 +256,8 @@
       state.resultUrl = result.url;
       $('result-img').src = result.url;
       $('demo-stamp').hidden = !result.demo;
-      markFreeUsed();
+      // демо-показ образца не тратит бесплатный кадр: тестируем без генерации
+      if (!result.demo) markFreeUsed();
       setTimeout(() => show('s-result'), 350);
     } catch (err) {
       stopProgress();
