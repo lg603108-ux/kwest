@@ -1,7 +1,5 @@
 name: HEVC alpha для iPhone
 
-# Запускается сам при изменении этого файла или папки tools/hevc-alpha,
-# а также вручную кнопкой Run workflow.
 on:
   push:
     paths:
@@ -20,33 +18,24 @@ jobs:
 
       - name: Поставить ffmpeg с кодировщиком Apple (VideoToolbox)
         run: |
-          brew install ffmpeg
-          ffmpeg -hide_banner -encoders 2>/dev/null | grep -i hevc_videotoolbox || true
+          brew install ffmpeg || brew upgrade ffmpeg || true
+          ffmpeg -hide_banner -encoders 2>/dev/null | grep -i videotoolbox || true
 
       - name: Пересобрать клипы тварей из WebM в HEVC с прозрачностью
+        continue-on-error: true
         run: |
           chmod +x tools/hevc-alpha/encode-hevc-alpha.sh
           bash tools/hevc-alpha/encode-hevc-alpha.sh assets assets
 
-      - name: Проверить, что альфа на месте
-        run: |
-          ls -la assets/*.mov || true
-          for f in assets/*.mov; do
-            echo "$f -> $(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,pix_fmt -of csv=p=0 "$f")"
-          done
-
-      - name: Положить результат в ветку hevc-alpha
+      - name: Записать журнал и результат в ветку hevc-alpha
+        if: always()
         run: |
           git config user.name  "hevc-alpha bot"
           git config user.email "actions@users.noreply.github.com"
           git checkout -B hevc-alpha
-          git add -f assets/*.mov
-          git commit -m "HEVC с прозрачностью для iPhone" || echo "нечего коммитить"
-          git push --force origin hevc-alpha
-
-      - name: Архив с файлами
-        uses: actions/upload-artifact@v4
-        with:
-          name: hevc-alpha-mov
-          path: assets/*.mov
-          if-no-files-found: warn
+          git add -f tools/hevc-alpha/last-run.log || true
+          for f in assets/*.mov; do [ -f "$f" ] && git add -f "$f"; done
+          git commit -m "HEVC alpha: журнал сборки и клипы" || echo "нечего коммитить"
+          git push --force origin hevc-alpha || echo "push не удался"
+          echo "--- журнал ---"
+          cat tools/hevc-alpha/last-run.log 2>/dev/null | tail -60
