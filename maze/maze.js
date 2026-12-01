@@ -12,14 +12,13 @@
   var note = document.getElementById('note');
   var elSec = document.getElementById('sec');
   var elCry = document.getElementById('cry');
-  var elHint = document.getElementById('hint');
   var mapBtn = document.getElementById('mapBtn');
   var splitBtn = document.getElementById('splitBtn');
 
-  var renderer, scene, camera, mapCam, pipCam, clock;
+  var renderer, scene, camera, mapCam, pipCam, clock, caps = null, WORLD = null, MAPWORLD = null;
   var sceneFog = null;
   var VIEW = 'runner', SPLIT = false;
-  var pos = { x: 0, z: 0 }, yaw = 0, tMove = 0;
+  var pos = { x: 0, z: 0 }, yaw = 0, tMove = 0, jumpT = 0, duckT = 0;
   var keys = { f: 0, b: 0, l: 0, r: 0 };
   var openE = [], openN = [];
   var rects = [], rooms = [], crystals = [];
@@ -144,8 +143,9 @@
 
   // ——— материалы ———
   var TEX = {}, MATCACHE = {};
-  function faceMat(key, tex, w, h) {
-    var k = key + '_' + Math.round(w) + '_' + Math.round(h);
+  function faceMat(key, tex, w, h, col) {
+    var c = col || 0xa8b1b4;
+    var k = key + '_' + Math.round(w) + '_' + Math.round(h) + '_' + c;
     if (MATCACHE[k]) return MATCACHE[k];
     var t = tex.clone(); t.needsUpdate = true;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -153,7 +153,7 @@
     var tileH = 5.6 * ih / iw;
     t.repeat.set(Math.max(1, w / 5.6), Math.max(1, h / tileH));
     t.anisotropy = 4;
-    var m = new THREE.MeshLambertMaterial({ map: t, color: 0xa8b1b4 });
+    var m = new THREE.MeshLambertMaterial({ map: t, color: c });
     MATCACHE[k] = m; return m;
   }
   function walkTexture() {
@@ -216,12 +216,13 @@
 
   function buildWorld() {
     var i, j, m;
+    WORLD = new THREE.Group(); scene.add(WORLD);
     // земля
     var groundTex = TEX.road.clone(); groundTex.needsUpdate = true;
     groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping; groundTex.repeat.set(30, 30);
     var groundMat = new THREE.MeshPhongMaterial({ map: groundTex, color: 0x2b363b, shininess: 22, specular: 0x202e33 });
     var ground = new THREE.Mesh(new THREE.PlaneGeometry(430, 430), groundMat);
-    ground.rotation.x = -Math.PI / 2; scene.add(ground);
+    ground.rotation.x = -Math.PI / 2; WORLD.add(ground);
 
     var walkMat = new THREE.MeshPhongMaterial({ map: walkTexture(), color: 0x6a767a, shininess: 8, specular: 0x334347 });
     var roofMat = new THREE.MeshLambertMaterial({ color: 0x070b0d });
@@ -234,7 +235,7 @@
       var sx = cellX(i) + PITCH / 2, sz = cellZ(j) + PITCH / 2;
       var sw = new THREE.Mesh(swGeo, walkMat);
       sw.rotation.x = -Math.PI / 2; sw.position.set(sx, 0.11, sz);
-      scene.add(sw);
+      WORLD.add(sw);
     }
 
     // кварталы
@@ -244,7 +245,7 @@
       var tex = texs[(i * 3 + j) % 3];
       var fm = faceMat('f' + ((i * 3 + j) % 3), tex, BLOCK, h);
       var box = new THREE.Mesh(new THREE.BoxGeometry(BLOCK, h, BLOCK), [fm, fm, roofMat, roofMat, fm, fm]);
-      box.position.set(bx, h / 2, bz); scene.add(box);
+      box.position.set(bx, h / 2, bz); WORLD.add(box);
       addRect(bx, bz, HALF, HALF);
     }
 
@@ -255,8 +256,9 @@
         var hh = heights[Math.floor(rnd() * heights.length)];
         var tx = texs[(i + j) % 3];
         var mm = faceMat('f' + ((i + j) % 3), tx, PITCH - ROAD, hh);
-        var bx2 = new THREE.Mesh(new THREE.BoxGeometry(PITCH - ROAD, hh, ROAD), [mm, mm, roofMat, roofMat, mm, mm]);
-        bx2.position.set(cx, hh / 2, cz); scene.add(bx2);
+        var ms = faceMat('f' + ((i + j) % 3) + 's', tx, ROAD, hh);
+        var bx2 = new THREE.Mesh(new THREE.BoxGeometry(PITCH - ROAD, hh, ROAD), [ms, ms, roofMat, roofMat, mm, mm]);
+        bx2.position.set(cx, hh / 2, cz); WORLD.add(bx2);
         addRect(cx, cz, (PITCH - ROAD) / 2, ROAD / 2);
       }
       if (j < N - 1 && !openN[i][j + 1]) {
@@ -264,9 +266,10 @@
         var cx2 = cellX(i), cz2 = cellZ(j) + PITCH / 2;
         var hh2 = heights[Math.floor(rnd() * heights.length)];
         var tz = texs[(i * 2 + j) % 3];
-        var mm2 = faceMat('f' + ((i * 2 + j) % 3), tz, ROAD, hh2);
-        var bz2 = new THREE.Mesh(new THREE.BoxGeometry(ROAD, hh2, PITCH - ROAD), [mm2, mm2, roofMat, roofMat, mm2, mm2]);
-        bz2.position.set(cx2, hh2 / 2, cz2); scene.add(bz2);
+        var mL = faceMat('f' + ((i * 2 + j) % 3) + 'L', tz, PITCH - ROAD, hh2);
+        var mS = faceMat('f' + ((i * 2 + j) % 3), tz, ROAD, hh2);
+        var bz2 = new THREE.Mesh(new THREE.BoxGeometry(ROAD, hh2, PITCH - ROAD), [mL, mL, roofMat, roofMat, mS, mS]);
+        bz2.position.set(cx2, hh2 / 2, cz2); WORLD.add(bz2);
         addRect(cx2, cz2, ROAD / 2, (PITCH - ROAD) / 2);
       }
     }
@@ -280,7 +283,7 @@
     try { labTex.encoding = THREE.sRGBEncoding; } catch (e) {}
     var labFace = new THREE.MeshLambertMaterial({ map: labTex, color: 0x59656a });
     var lab = new THREE.Mesh(new THREE.BoxGeometry(ROAD, labH, PITCH - ROAD), [labMat, labMat, roofMat, roofMat, labFace, labMat]);
-    lab.position.set(0, labH / 2, cellZ(LAB.j) - PITCH / 2); scene.add(lab);
+    lab.position.set(0, labH / 2, cellZ(LAB.j) - PITCH / 2); WORLD.add(lab);
     addRect(0, cellZ(LAB.j) - PITCH / 2, ROAD / 2, (PITCH - ROAD) / 2);
 
     // рама двери и сама дверь
@@ -288,26 +291,26 @@
     var doorZ = cellZ(LAB.j) - ROAD / 2;
     [-2.1, 2.1].forEach(function (fx2) {
       var post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 5.7, 0.45), frameMat);
-      post.position.set(fx2, 2.85, doorZ + 0.20); scene.add(post);
+      post.position.set(fx2, 2.85, doorZ + 0.20); WORLD.add(post);
     });
     var lintel = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.55, 0.45), frameMat);
-    lintel.position.set(0, 5.85, doorZ + 0.20); scene.add(lintel);
+    lintel.position.set(0, 5.85, doorZ + 0.20); WORLD.add(lintel);
     var door = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 4.6),
       new THREE.MeshBasicMaterial({ map: doorTex() }));
     door.position.set(0, 2.3, doorZ + 0.03);
-    scene.add(door);
+    WORLD.add(door);
     var lamp = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 0.14),
       new THREE.MeshBasicMaterial({ color: 0x9ff4ec }));
-    lamp.position.set(0, 6.3, doorZ + 0.24); scene.add(lamp);
+    lamp.position.set(0, 6.3, doorZ + 0.24); WORLD.add(lamp);
     var doorLight = new THREE.PointLight(0x9ff4ec, 0.9, 22);
-    doorLight.position.set(0, 4.2, doorZ + 2.4); scene.add(doorLight);
+    doorLight.position.set(0, 4.2, doorZ + 2.4); WORLD.add(doorLight);
 
     // внешний контур
     var ringMat = faceMat('ring', TEX.f0, 393, 30);
     var ringY = 15;
     [[-186, 0, 21, 420], [186, 0, 21, 420], [0, -186, 420, 21], [0, 186, 420, 21]].forEach(function (r) {
       var rb = new THREE.Mesh(new THREE.BoxGeometry(r[2], 30, r[3]), [ringMat, ringMat, roofMat, roofMat, ringMat, ringMat]);
-      rb.position.set(r[0], ringY, r[1]); scene.add(rb);
+      rb.position.set(r[0], ringY, r[1]); WORLD.add(rb);
       addRect(r[0], r[1], r[2] / 2, r[3] / 2);
     });
 
@@ -317,12 +320,16 @@
     var glow = glowTex();
     for (var k = 0; k < rooms.length; k++) {
       var r = rooms[k], x = cellX(r.i), z = cellZ(r.j);
+      var wt = walkTexture(); wt.repeat.set(5, 5);
+      var court = new THREE.Mesh(new THREE.PlaneGeometry(17, 17),
+        new THREE.MeshPhongMaterial({ map: wt, color: 0x2f3a3e, shininess: 8, specular: 0x2a383c }));
+      court.rotation.x = -Math.PI / 2; court.position.set(x, 0.13, z); WORLD.add(court);
       var ped = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.5, 0.72, 8), stone);
-      ped.position.set(x, 0.36, z); scene.add(ped);
+      ped.position.set(x, 0.36, z); WORLD.add(ped);
       var cap = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 2.0), stoneTop);
-      cap.position.set(x, 0.79, z); scene.add(cap);
+      cap.position.set(x, 0.79, z); WORLD.add(cap);
       addRect(x, z, 1.5, 1.5);
-      var cg = new THREE.Group(); cg.position.set(x, 2.05, z); scene.add(cg);
+      var cg = new THREE.Group(); cg.position.set(x, 2.05, z); WORLD.add(cg);
       var shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0),
         new THREE.MeshPhongMaterial({ color: 0x23c9c0, emissive: 0x0d6b66, emissiveIntensity: 1.0, shininess: 50, specular: 0x7ff2e8, transparent: true, opacity: 0.92 }));
       shard.scale.set(1, 2.1, 1); cg.add(shard);
@@ -334,19 +341,81 @@
     // маркеры карты
     MARKERS = new THREE.Group(); scene.add(MARKERS);
     DOT = new THREE.Group();
-    var dplane = new THREE.Mesh(new THREE.PlaneGeometry(18, 18),
-      new THREE.MeshBasicMaterial({ map: dotTex(), transparent: true, depthTest: false }));
-    dplane.rotation.x = -Math.PI / 2; dplane.renderOrder = 20; DOT.add(dplane);
-    DOT.position.set(pos.x, 1.4, pos.z); MARKERS.add(DOT);
+    var dplane = new THREE.Mesh(new THREE.PlaneGeometry(15, 15),
+      new THREE.MeshBasicMaterial({ map: dotTex(), transparent: true, depthTest: true, depthWrite: false }));
+    dplane.rotation.x = -Math.PI / 2; dplane.position.y = 0.22; dplane.renderOrder = 20; DOT.add(dplane);
+    var dbeam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 30, 6),
+      new THREE.MeshBasicMaterial({ color: 0x30e5dc, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+    dbeam.position.y = 15; DOT.add(dbeam);
+    var dtop = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), transparent: true, depthTest: true, depthWrite: false }));
+    dtop.scale.set(18, 18, 1); dtop.position.y = 30; DOT.add(dtop);
+    DOT.position.set(pos.x, 0, pos.z); MARKERS.add(DOT);
     for (var c2 = 0; c2 < crystals.length; c2++) {
-      var s2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: cryTex(), transparent: true, depthTest: false, depthWrite: false }));
-      s2.scale.set(10, 10, 1); s2.position.set(crystals[c2].x, 4.2, crystals[c2].z); s2.renderOrder = 21;
-      crystals[c2].mark = s2; MARKERS.add(s2);
+      var cb = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 22, 6),
+        new THREE.MeshBasicMaterial({ color: 0x30e5dc, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false }));
+      cb.position.set(crystals[c2].x, 11, crystals[c2].z); MARKERS.add(cb);
+      var s2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: cryTex(), color: 0x30e5dc, transparent: true, depthTest: true, depthWrite: false }));
+      s2.scale.set(11, 11, 1); s2.position.set(crystals[c2].x, 22, crystals[c2].z); s2.renderOrder = 21;
+      var cglow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x30e5dc, transparent: true, blending: THREE.AdditiveBlending, depthTest: true, depthWrite: false, opacity: 0.3 }));
+      cglow.scale.set(10, 10, 1); cglow.position.copy(s2.position); cglow.renderOrder = 20;
+      crystals[c2].mark = s2; crystals[c2].glow = cglow; crystals[c2].beam = cb; MARKERS.add(cglow); MARKERS.add(s2);
     }
-    var labMark = new THREE.Sprite(new THREE.SpriteMaterial({ map: cryTex(), color: 0xbfeeee, transparent: true, depthTest: false, depthWrite: false }));
-    labMark.scale.set(12, 12, 1); labMark.position.set(0, 4.4, cellZ(LAB.j) - ROAD / 2); labMark.renderOrder = 22;
+    var labMark = new THREE.Sprite(new THREE.SpriteMaterial({ map: cryTex(), color: 0xbfeeee, transparent: true, depthTest: true, depthWrite: false }));
+    labMark.scale.set(12, 12, 1); labMark.position.set(0, 24, cellZ(LAB.j) - ROAD / 2);
+    var labBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 24, 6), new THREE.MeshBasicMaterial({ color: 0x9ff4ec, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false }));
+    labBeam.position.set(0, 12, cellZ(LAB.j) - ROAD / 2); MARKERS.add(labBeam); labMark.renderOrder = 22;
     MARKERS.add(labMark);
     MARKERS.visible = false;
+    buildMapWorld();
+  }
+
+
+
+  function mapWallTexture() {
+    var w = 128, h = 128, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    var g = cv.getContext('2d');
+    g.fillStyle = '#101a1e'; g.fillRect(0, 0, w, h);
+    for (var y = 0; y < 4; y++) for (var x = 0; x < 6; x++) {
+      var lit = Math.random();
+      g.fillStyle = lit > 0.72 ? '#2ee6d8' : (lit > 0.55 ? '#1d5557' : '#0a1114');
+      g.fillRect(8 + x * 19, 10 + y * 28, 11, 14);
+    }
+    var t = new THREE.CanvasTexture(cv);
+    try { t.encoding = THREE.sRGBEncoding; } catch (e) {}
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 1);
+    return t;
+  }
+
+  function buildMapWorld() {
+    MAPWORLD = new THREE.Group();
+    var gm = new THREE.Mesh(new THREE.PlaneGeometry(372, 372), new THREE.MeshLambertMaterial({ color: 0x243034 }));
+    gm.rotation.x = -Math.PI / 2; gm.position.y = -0.02; MAPWORLD.add(gm);
+    var roofM = new THREE.MeshLambertMaterial({ color: 0x0e1417 });
+    var mtex = [TEX.f0, TEX.f1, TEX.f2];
+    function lb(x, z, w, d, h, idx, flat) {
+      var m = (flat !== undefined) ? new THREE.MeshLambertMaterial({ color: flat })
+        : faceMat('mw' + (idx % 3), mtex[idx % 3], Math.max(w, d), h, 0x606c70);
+      var b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [m, m, roofM, roofM, m, m]);
+      b.position.set(x, h / 2, z); MAPWORLD.add(b);
+    }
+    var i, j;
+    for (i = 0; i < N - 1; i++) for (j = 0; j < N - 1; j++) {
+      lb(cellX(i) + PITCH / 2, cellZ(j) + PITCH / 2, BLOCK, BLOCK, 12 + ((i * 3 + j) % 3) * 3, (i * 3 + j) % 3);
+    }
+    for (i = 0; i < N; i++) for (j = 0; j < N; j++) {
+      if (i < N - 1 && !openE[i][j]) lb(cellX(i) + PITCH / 2, cellZ(j), PITCH - ROAD, ROAD, 12 + ((i + j) % 3) * 3, (i + j) % 3);
+      if (j < N - 1 && !openN[i][j + 1] && !(i === LAB.i && j + 1 === LAB.j)) {
+        lb(cellX(i), cellZ(j) + PITCH / 2, ROAD, PITCH - ROAD, 12 + ((i * 2 + j) % 3) * 3, (i * 2 + j) % 3);
+      }
+    }
+    lb(0, cellZ(LAB.j) - PITCH / 2, ROAD, PITCH - ROAD, 22, 0, 0x040708);
+    var dm = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.6), new THREE.MeshBasicMaterial({ color: 0x30e5dc }));
+    dm.position.set(0, 1.9, cellZ(LAB.j) - ROAD / 2 + 0.02); MAPWORLD.add(dm);
+    [[-186, 0, 21, 420], [186, 0, 21, 420], [0, -186, 420, 21], [0, 186, 420, 21]].forEach(function (r) {
+      lb(r[0], r[1], r[2], r[3], 22, 0, 0x060a0b);
+    });
+    scene.add(MAPWORLD);
+    MAPWORLD.visible = false;
   }
 
   // ——— ходьба ———
@@ -371,9 +440,15 @@
     if (keys.l) yaw += TURN * dt;
     if (keys.r) yaw -= TURN * dt;
 
+    if (keys.j && jumpT <= 0) jumpT = 0.9;
+    if (keys.d && duckT <= 0) duckT = 0.75;
+    jumpT = Math.max(0, jumpT - dt); duckT = Math.max(0, duckT - dt);
+    var jumpK = jumpT > 0 ? Math.sin(Math.PI * (1 - jumpT / 0.9)) : 0;
+    var duckK = duckT > 0 ? Math.sin(Math.PI * (1 - duckT / 0.75)) : 0;
     var bob = mv !== 0 ? Math.sin(tMove * 8.2) * 0.035 : 0;
-    camera.position.set(pos.x, EYE + bob, pos.z);
-    camera.lookAt(pos.x + fx * 22, EYE + bob * 0.4, pos.z + fz * 22);
+    var eye = EYE + bob + jumpK * 2.1 - duckK * 1.0;
+    camera.position.set(pos.x, eye, pos.z);
+    camera.lookAt(pos.x + fx * 22, eye + bob * 0.3 - jumpK * 0.9, pos.z + fz * 22);
 
     if (DOT) { DOT.position.set(pos.x, 1.4, pos.z); DOT.rotation.y = yaw; }
 
@@ -383,14 +458,14 @@
       var dx = c.x - pos.x, dz = c.z - pos.z;
       if (dx * dx + dz * dz < 2.9 * 2.9) {
         c.got = true; collected++;
-        c.mesh.visible = false; if (c.mark) c.mark.visible = false;
+        c.mesh.visible = false; if (c.mark) c.mark.visible = false; if (c.glow) c.glow.visible = false; if (c.beam) c.beam.visible = false;
         elCry.textContent = 'КРИСТАЛЛЫ ' + collected + ' / ' + crystals.length;
       }
     }
     if (!doorOpen && collected >= crystals.length) {
       var ddx = pos.x, ddz = pos.z - (cellZ(LAB.j) - ROAD / 2);
-      if (ddx * ddx + ddz * ddz < 5 * 5) { doorOpen = true; elHint.textContent = 'ДВЕРЬ ОТКРЫТА'; }
-      else elHint.textContent = 'ВСЕ КРИСТАЛЛЫ СОБРАНЫ — К ДВЕРИ';
+      if (ddx * ddx + ddz * ddz < 5 * 5) { doorOpen = true; elSec.textContent = 'ДВЕРЬ ОТКРЫТА'; }
+      else elSec.textContent = 'К ДВЕРИ ЛАБОРАТОРИИ';
     }
   }
 
@@ -400,13 +475,11 @@
     renderer.setViewport(x, y, w, h);
     renderer.setScissor(x, y, w, h);
     renderer.setScissorTest(true);
-    if (cam.isPerspectiveCamera) {
+    if (cam === camera) {
       cam.aspect = w / h; cam.updateProjectionMatrix();
       scene.fog = sceneFog; renderer.setClearColor(0x3b4a52, 1);
     } else {
-      var H = 415, W = H * w / h;
-      cam.left = -W / 2; cam.right = W / 2; cam.top = H / 2; cam.bottom = -H / 2;
-      cam.updateProjectionMatrix();
+      cam.aspect = w / h; cam.updateProjectionMatrix();
       scene.fog = null; renderer.setClearColor(0x0c1417, 1);
     }
     renderer.render(scene, cam);
@@ -416,25 +489,29 @@
     renderer.setViewport(x, y, w, h);
     renderer.setScissor(x, y, w, h);
     renderer.setScissorTest(true);
-    var H = 175, W = H * w / h;
-    cam.left = -W / 2; cam.right = W / 2; cam.top = H / 2; cam.bottom = -H / 2;
-    cam.updateProjectionMatrix();
+    cam.aspect = w / h; cam.updateProjectionMatrix();
     scene.fog = null; renderer.setClearColor(0x0a1215, 1);
     renderer.render(scene, cam);
+  }
+  function setMode(mapOn) {
+    if (WORLD) WORLD.visible = !mapOn;
+    if (MAPWORLD) MAPWORLD.visible = mapOn;
+    if (MARKERS) MARKERS.visible = mapOn;
+    if (caps) caps.visible = !mapOn;
   }
   function render() {
     var w = canvas.clientWidth, h = canvas.clientHeight;
     if (SPLIT) {
-      MARKERS.visible = false; renderView(camera, 0, 0, w, h);
+      setMode(false); renderView(camera, 0, 0, w, h);
       var s = Math.round(Math.min(w, h) * 0.46);
       var px = Math.round(w - s - 14), py = Math.round(h - s - 56);
-      pipCam.position.set(pos.x, 200, pos.z + 10);
+      pipCam.position.set(pos.x, 165, pos.z + 145);
       pipCam.lookAt(pos.x, 0, pos.z);
-      MARKERS.visible = true; renderPip(pipCam, px, py, s, s);
+      setMode(true); renderPip(pipCam, px, py, s, s);
     } else if (VIEW === 'map') {
-      MARKERS.visible = true; renderView(mapCam, 0, 0, w, h);
+      setMode(true); renderView(mapCam, 0, 0, w, h);
     } else {
-      MARKERS.visible = false; renderView(camera, 0, 0, w, h);
+      setMode(false); renderView(camera, 0, 0, w, h);
     }
   }
 
@@ -460,13 +537,19 @@
     sceneFog = new THREE.FogExp2(0x3b4a52, 0.016);
     scene.fog = sceneFog;
 
-    camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.08, 320);
+    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.08, 320);
     camera.position.set(pos.x, EYE, pos.z);
-    mapCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1400);
-    mapCam.position.set(0, 420, 0);
+    scene.add(camera);
+    caps = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55 * 655 / 560),
+      new THREE.MeshBasicMaterial({ map: (function(){ var t = new THREE.TextureLoader().load('../assets/task07/capsule_hands.png', function(x){ try { x.encoding = THREE.sRGBEncoding; } catch(e){} }); return t; })(), transparent: true, alphaTest: 0.45, depthTest: false, depthWrite: false }));
+    caps.position.set(0, -0.60, -1.0);
+    caps.renderOrder = 999;
+    camera.add(caps);
+    mapCam = new THREE.PerspectiveCamera(42, 1, 1, 2200);
+    mapCam.position.set(0, 460, 370);
     mapCam.up.set(0, 0, -1);
     mapCam.lookAt(0, 0, 0);
-    pipCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 700);
+    pipCam = new THREE.PerspectiveCamera(44, 1, 1, 1200);
     pipCam.up.set(0, 0, -1);
 
     scene.add(new THREE.HemisphereLight(0xc9d2d4, 0x1c2224, 0.95));
@@ -565,7 +648,7 @@
     frames: function () { return FRAMES; },
     press: function (k, v) { keys[k] = v ? 1 : 0; },
     step: function (dt) { update(dt || 0.016); render(); },
-    state: function () { return { x: pos.x, z: pos.z, yaw: yaw, view: VIEW, split: SPLIT, rooms: rooms.length, collected: collected, path: bfs().length, crystals: crystals.map(function (c) { return [c.i, c.j]; }) }; }
+    state: function () { return { x: pos.x, z: pos.z, yaw: yaw, view: VIEW, split: SPLIT, rooms: rooms.length, collected: collected, path: bfs().length, route: bfs().map(function (p) { return [p.i, p.j]; }), crystals: crystals.map(function (c) { return [c.i, c.j]; }) }; }
   };
 
   loadAll(function () { try { start(); } catch (e) { note.textContent = 'Сбой: ' + e.message; if (window.console) console.error(e); } });
