@@ -27,6 +27,81 @@
   function lam(color, map) { return new THREE.MeshLambertMaterial({ color: color, map: map || null }); }
   function phong(color, map, sh, sp) { return new THREE.MeshPhongMaterial({ color: color, map: map || null, shininess: sh || 20, specular: sp || 0x444444 }); }
 
+
+  // фасад рисуется процедурно: ровная сетка окон, панели, часть окон светится
+  function facadeTexture(w, h) {
+    var base = 0.0, floorH = 3.0, colW = 3.0;
+    var cols = Math.max(2, Math.round(w / colW));
+    var floors = Math.max(2, Math.floor((h - base) / floorH));
+    var cell = 96;
+    var cw = cols * cell;
+    var basePx = Math.round(cell * base / floorH);
+    var chh = floors * cell + basePx;
+    var cv = document.createElement('canvas');
+    cv.width = cw; cv.height = chh;
+    var g = cv.getContext('2d');
+    var ev = document.createElement('canvas'); ev.width = cw; ev.height = chh;
+    var ge = ev.getContext('2d'); ge.fillStyle = '#000'; ge.fillRect(0, 0, cw, chh);
+    // стена
+    g.fillStyle = '#283237'; g.fillRect(0, 0, cw, chh);
+    for (var i = 0; i < 260; i++) {
+      g.fillStyle = 'rgba(0,0,0,' + (0.02 + Math.random() * 0.05).toFixed(3) + ')';
+      g.fillRect(Math.random() * cw, Math.random() * chh, Math.random() * 26, Math.random() * 5);
+    }
+    for (var i2 = 0; i2 < 40; i2++) {
+      g.fillStyle = 'rgba(255,255,255,0.025)';
+      g.fillRect(Math.random() * cw, Math.random() * chh, Math.random() * 20, Math.random() * 3);
+    }
+    g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, chh - basePx); g.lineTo(cw, chh - basePx); g.stroke();
+    // швы панелей
+    for (var f = 0; f <= floors; f++) {
+      var y = chh - basePx - f * cell;
+      g.beginPath(); g.moveTo(0, y); g.lineTo(cw, y); g.stroke();
+    }
+    for (var c = 0; c <= cols; c++) {
+      var x = c * cell;
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, chh - basePx); g.stroke();
+    }
+    // окна
+    for (var fl = 0; fl < floors; fl++) {
+      for (var cl = 0; cl < cols; cl++) {
+        var ox = cl * cell, oy = chh - basePx - (fl + 1) * cell;
+        var wx = ox + cell * 0.22, wy = oy + cell * 0.19;
+        var ww = cell * 0.56, wh = cell * 0.54;
+        g.fillStyle = '#141b1e'; g.fillRect(wx - 3, wy - 3, ww + 6, wh + 6);
+        g.fillStyle = '#46545a'; g.fillRect(wx, wy, ww, wh);
+        var lit = Math.random() < 0.18;
+        g.fillStyle = lit ? '#2aa79c' : '#081315';
+        g.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+        if (lit) {
+          g.fillStyle = 'rgba(215,255,250,.85)';
+          g.fillRect(wx + 3, wy + 3, ww - 6, 3);
+          ge.fillStyle = '#8ff3e8'; ge.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+          ge.fillStyle = '#ffffff'; ge.fillRect(wx + 3, wy + 3, ww - 6, 3);
+        }
+        g.fillStyle = '#4b595e';
+        g.fillRect(wx + ww / 2 - 1, wy + 3, 2, wh - 6);
+        g.fillRect(wx + 3, wy + wh / 2 - 1, ww - 6, 2);
+        g.fillStyle = '#4e5b60'; g.fillRect(wx - 4, wy + wh + 2, ww + 8, 4);
+        if (Math.random() < 0.12) {
+          g.fillStyle = '#3f4a4e';
+          g.fillRect(wx + ww * 0.08, wy + wh + 9, ww * 0.3, wh * 0.2);
+        }
+      }
+    }
+    var t = new THREE.CanvasTexture(cv);
+    t.anisotropy = 4; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    var e = new THREE.CanvasTexture(ev);
+    e.anisotropy = 4; e.wrapS = e.wrapT = THREE.ClampToEdgeWrapping;
+    return { m: t, e: e };
+  }
+
+  function facadeMat(w, h) {
+    var f = facadeTexture(w, h);
+    return new THREE.MeshLambertMaterial({ map: f.m, emissive: 0x59d8cc, emissiveMap: f.e, emissiveIntensity: 0.7 });
+  }
+
   function faceMat(tex, w, h, tint) {
     var key = 'f_' + tex.uuid + '_' + Math.round(w) + '_' + Math.round(h);
     if (MAT[key]) return MAT[key];
@@ -105,30 +180,22 @@
   // ——— дом ———
   function building(sideX, facing, zc, w, h, d, tex, tint) {
     var bodyX = sideX - facing * d / 2;
-    var sideM = faceMat(tex, d, h, tint);
+    var sideM = facadeMat(d, h);
     var body = new THREE.Mesh(new THREE.BoxGeometry(d, h, w), [MAT.concrete, MAT.concrete, MAT.roof, MAT.concrete, sideM, sideM]);
     body.position.set(bodyX, h / 2, zc); scene.add(body);
-    // фасад
-    var m = faceMat(tex, w, h - 3, tint);
+    // фасад от земли, без цоколя
+    var m = facadeMat(w, h);
     var ry = facing > 0 ? Math.PI / 2 : -Math.PI / 2;
-    var f = plane(sideX + facing * 0.03, 3 + (h - 3) / 2, zc, w, h - 3, m, ry);
-    // цоколь: подъезд, дверь, козырёк, окна первого этажа
-    box(sideX + facing * 0.18, 1.5, zc, 0.36, 3.0, w, MAT.plinth);
+    var f = plane(sideX + facing * 0.03, h / 2, zc, w, h, m, ry);
+    // подъезд: дверь, рама, козырёк, лампа
     var dz = zc;
-    box(sideX + facing * 0.38, 1.35, dz, 0.04, 2.7, 1.9, MAT.dark);
-    box(sideX + facing * 0.40, 1.15, dz, 0.06, 2.25, 1.45, MAT.door);
-    box(sideX + facing * 0.41, 1.20, dz - 0.82, 0.10, 2.45, 0.10, MAT.metal);
-    box(sideX + facing * 0.41, 1.20, dz + 0.82, 0.10, 2.45, 0.10, MAT.metal);
-    box(sideX + facing * 0.41, 2.48, dz, 0.10, 0.10, 1.75, MAT.metal);
-    box(sideX + facing * 0.72, 2.85, dz, 1.35, 0.12, 2.6, MAT.concrete);
-    box(sideX + facing * 0.55, 0.10, dz, 1.0, 0.20, 2.3, MAT.curb);
-    box(sideX + facing * 0.44, 2.62, dz, 0.06, 0.08, 0.42, MAT.warmHead);
-    for (var wi = -1; wi <= 1; wi += 2) {
-      var wz = zc + w * 0.26 + wi * w * 0.14;
-      plane(sideX + facing * 0.38, 1.75, wz, 1.5, 1.15, MAT.glass, ry);
-      box(sideX + facing * 0.40, 1.15, wz, 0.06, 0.06, 1.7, MAT.metal);
-      box(sideX + facing * 0.40, 2.37, wz, 0.06, 0.06, 1.7, MAT.metal);
-    }
+    box(sideX + facing * 0.05, 1.10, dz, 0.05, 2.20, 1.50, MAT.dark);
+    box(sideX + facing * 0.07, 1.08, dz, 0.05, 2.15, 1.35, MAT.door);
+    box(sideX + facing * 0.09, 1.12, dz - 0.76, 0.08, 2.30, 0.09, MAT.metal);
+    box(sideX + facing * 0.09, 1.12, dz + 0.76, 0.08, 2.30, 0.09, MAT.metal);
+    box(sideX + facing * 0.09, 2.26, dz, 0.08, 0.09, 1.60, MAT.metal);
+    box(sideX + facing * 0.55, 2.55, dz, 1.05, 0.10, 2.20, MAT.concrete);
+    box(sideX + facing * 0.08, 2.38, dz, 0.05, 0.07, 0.40, MAT.warmHead);
     // балконы: 2 колонки, этажи выше цоколя
     var floors = Math.max(2, Math.floor((h - 4) / 3.05));
     var cols = [zc - w * 0.24, zc + w * 0.24];
@@ -176,7 +243,7 @@
       var d = 12 + rnd() * 4;
       var i = n % 3;
       building(sideX, facing, z - w / 2, w, h, d, facades[i], tints[i]);
-      z -= w + 1.2 + rnd() * 1.8;
+      z -= w;
       n++;
     }
   }
@@ -193,30 +260,22 @@
       var d = 12 + rnd() * 4;
       var tex = facades[n % 3];
       var bodyZ = zFront - facing * d / 2;
-      var sideM = faceMat(tex, d, h, 0xa8b1b4);
+      var sideM = facadeMat(d, h);
       var body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sideM, sideM, MAT.roof, MAT.concrete, MAT.concrete, MAT.concrete]);
       body.position.set(x + w / 2, h / 2, bodyZ); scene.add(body);
-      var m = faceMat(tex, w, h - 3, 0x8e989b);
+      var m = facadeMat(w, h);
       var ry = facing > 0 ? 0 : Math.PI;
-      plane(x + w / 2, 3 + (h - 3) / 2, zFront + facing * 0.03, w, h - 3, m, ry);
-      box(x + w / 2, 1.5, zFront + facing * 0.18, w, 3, 0.30, MAT.plinth);
+      plane(x + w / 2, h / 2, zFront + facing * 0.03, w, h, m, ry);
       var dz2 = x + w / 2;
-      box(dz2, 1.35, zFront + facing * 0.38, 1.9, 2.7, 0.04, MAT.dark);
-      box(dz2, 1.15, zFront + facing * 0.40, 1.45, 2.25, 0.06, MAT.door);
-      box(dz2 - 0.82, 1.20, zFront + facing * 0.41, 0.10, 2.45, 0.10, MAT.metal);
-      box(dz2 + 0.82, 1.20, zFront + facing * 0.41, 0.10, 2.45, 0.10, MAT.metal);
-      box(dz2, 2.48, zFront + facing * 0.41, 1.75, 0.10, 0.10, MAT.metal);
-      box(dz2, 2.85, zFront + facing * 0.72, 2.6, 0.12, 1.35, MAT.concrete);
-      box(dz2, 0.10, zFront + facing * 0.55, 2.3, 0.20, 1.0, MAT.curb);
-      box(dz2, 2.62, zFront + facing * 0.44, 0.42, 0.08, 0.06, MAT.warmHead);
-      for (var wi2 = -1; wi2 <= 1; wi2 += 2) {
-        var wx2 = x + w / 2 + w * 0.24 + wi2 * w * 0.13;
-        plane(wx2, 1.75, zFront + facing * 0.38, 1.5, 1.15, MAT.glass, ry);
-        box(wx2, 1.15, zFront + facing * 0.40, 1.7, 0.06, 0.06, MAT.metal);
-        box(wx2, 2.37, zFront + facing * 0.40, 1.7, 0.06, 0.06, MAT.metal);
-      }
+      box(dz2, 1.10, zFront + facing * 0.05, 1.50, 2.20, 0.05, MAT.dark);
+      box(dz2, 1.08, zFront + facing * 0.07, 1.35, 2.15, 0.05, MAT.door);
+      box(dz2 - 0.76, 1.12, zFront + facing * 0.09, 0.09, 2.30, 0.08, MAT.metal);
+      box(dz2 + 0.76, 1.12, zFront + facing * 0.09, 0.09, 2.30, 0.08, MAT.metal);
+      box(dz2, 2.26, zFront + facing * 0.09, 1.60, 0.09, 0.08, MAT.metal);
+      box(dz2, 2.55, zFront + facing * 0.55, 2.20, 0.10, 1.05, MAT.concrete);
+      box(dz2, 2.38, zFront + facing * 0.08, 0.40, 0.07, 0.05, MAT.warmHead);
       box(x + w / 2, h + 0.4, zFront - facing * d / 2, w, 0.8, 0.28, MAT.concrete);
-      x += w + 1.4;
+      x += w;
       n++;
     }
   }
@@ -326,16 +385,16 @@
     // тротуары и бордюры главной улицы (разрыв на перекрёстке)
     MAT.curb = lam(0x20282b);
     [-1, 1].forEach(function (s) {
-      box(s * 8.5, 0.075, -9, 4, 98, 0.15, MAT.walk);
-      box(s * 8.5, 0.075, -87.5, 4, 25, 0.15, MAT.walk);
+      box(s * 8.5, 0.075, -9, 4, 0.15, 98, MAT.walk);
+      box(s * 8.5, 0.075, -87.5, 4, 0.15, 25, MAT.walk);
       box(s * 6.65, 0.15, -9, 0.35, 0.3, 98, MAT.curb);
       box(s * 6.65, 0.15, -87.5, 0.35, 0.3, 25, MAT.curb);
     });
     // тротуары поперечной улицы
-    box(-45.2, 0.075, -60, 69.6, 4, 0.15, MAT.walk);
-    box(45.2, 0.075, -60, 69.6, 4, 0.15, MAT.walk);
-    box(-45.2, 0.075, -73, 69.6, 4, 0.15, MAT.walk);
-    box(45.2, 0.075, -73, 69.6, 4, 0.15, MAT.walk);
+    box(-45.2, 0.075, -60, 69.6, 0.15, 4, MAT.walk);
+    box(45.2, 0.075, -60, 69.6, 0.15, 4, MAT.walk);
+    box(-45.2, 0.075, -73, 69.6, 0.15, 4, MAT.walk);
+    box(45.2, 0.075, -73, 69.6, 0.15, 4, MAT.walk);
 
     // трамвайные рельсы
     var railM = new THREE.MeshLambertMaterial({ color: 0x05080a });
@@ -400,6 +459,7 @@
     scene.add(new THREE.HemisphereLight(0xc9d2d4, 0x1c2224, 0.95));
     var key = new THREE.DirectionalLight(0xe9eff0, 0.95); key.position.set(-40, 90, 40); scene.add(key);
     var fill = new THREE.DirectionalLight(0x9fc6c9, 0.3); fill.position.set(60, 30, -60); scene.add(fill);
+    var fillS = new THREE.DirectionalLight(0x7f9aa3, 0.45); fillS.position.set(10, 40, -80); scene.add(fillS);
 
     // материал фасадов: пересчитать UV после загрузки
     for (var mk in MAT) { if (MAT[mk] && MAT[mk].userData && MAT[mk].userData.tex) applyFaceUV(MAT[mk]); }
@@ -448,6 +508,16 @@
     });
     window.addEventListener('resize', function () { renderer.setSize(window.innerWidth, window.innerHeight, false); camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); });
     window.__street = setView;
+    window.__pick = function (nx, ny) {
+      var r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(nx, ny), camera);
+      var h = r.intersectObjects(scene.children, true);
+      if (!h.length) return null;
+      var o = h[0].object;
+      return { d: +h[0].distance.toFixed(2), type: o.type, geo: o.geometry && o.geometry.type,
+        mat: o.material && o.material.color ? o.material.color.getHexString() : '',
+        map: !!(o.material && o.material.map), pos: h[0].point.toArray().map(function (v) { return +v.toFixed(2); }),
+        obj: o.position.toArray().map(function (v) { return +v.toFixed(2); }) };
+    };
     window.__state = function () { return { view: window.__view, ready: !!window.__ready }; };
   }
 

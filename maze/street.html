@@ -2,18 +2,26 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b1215">
 <title>Улица — проба</title>
 <style>
-html,body{margin:0;height:100%;background:#0b1215;overflow:hidden;font-family:"Segoe UI",Arial,sans-serif;color:#eaf6f6}
+html,body{margin:0;height:100%;background:#0b1215;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;font-family:"Segoe UI",Arial,sans-serif;color:#eaf6f6}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block}
-#bar{position:fixed;left:14px;top:12px;display:flex;gap:8px;z-index:3}
+#bar{position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));display:flex;gap:8px;z-index:3}
 #bar button{border:1px solid rgba(190,245,245,.35);background:rgba(12,28,33,.88);color:#dff7f4;
   border-radius:10px;padding:9px 13px;font:600 12px/1 "Segoe UI",Arial,sans-serif;letter-spacing:.05em}
 #bar button.on{background:#25c8bd;color:#001718;border-color:#30e5dc}
 #note{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(6,14,17,.94);
   border:1px solid rgba(190,245,245,.3);border-radius:12px;padding:14px 20px;font-size:14px;color:#cfeceb;z-index:4}
 #note.hide{display:none}
+#bar button#fs{font-size:15px;padding:6px 11px}
+@media (max-width:560px){
+  #bar{gap:5px}
+  #bar button{padding:7px 9px;font-size:10px;border-radius:8px}
+}
 </style>
 </head>
 <body>
@@ -23,9 +31,32 @@ html,body{margin:0;height:100%;background:#0b1215;overflow:hidden;font-family:"S
   <button data-v="1">2 · ПОДЪЕЗД</button>
   <button data-v="2">3 · УГОЛ</button>
   <button data-v="3">4 · ФАСАД</button>
+  <button id="fs" title="На весь экран">⛶</button>
 </div>
 <div id="note">Строим улицу…</div>
 <script src="../vendor/three.min.js"></script>
 <script src="street.js"></script>
+<script>
+(function () {
+  var fs = document.getElementById('fs');
+  function go() {
+    var d = document.documentElement;
+    if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen().catch(function () {});
+    if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {});
+  }
+  fs.addEventListener('click', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
+    else go();
+  });
+  if (window.matchMedia && matchMedia('(pointer:coarse)').matches) {
+    var once = function () {
+      if (!document.fullscreenElement) go();
+      document.removeEventListener('pointerdown', once);
+    };
+    document.addEventListener('pointerdown', once);
+  }
+})();
+</script>
 </body>
 </html>
