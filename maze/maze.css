@@ -47,7 +47,7 @@ body.map #zin,body.map #zout{display:block}
   padding:16px 22px;font-size:14px;color:#cfeceb}
 #note.hide{display:none}
 
-body.map .cluster{display:none}
+body.map .cluster{display:flex}
 @media (max-height:420px){
   .cluster{width:96px;gap:6px}
   .pb{height:46px;font-size:11px}

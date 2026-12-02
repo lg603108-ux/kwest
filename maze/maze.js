@@ -30,11 +30,12 @@
   var rects = [], rooms = [], crystals = [];
   var collected = 0, doorOpen = false;
   var MARKERS = null, DOT = null, PATH = [];
-  var RUNNER3D = null, RUNNER_MIXER = null, RUNNER_READY = false;
+  var RUNNER3D = null, RUNNER_MIXER = null, RUNNER_READY = false, RUNNER_ARMS = [];
   var mapZoom = 1, mapTX = 0, mapTZ = 0;
   var TRAIL_PTS = [], trailGeo = null, trailLine = null, trailArr = null, trailT = 0;
   var ROUTE_LINE = null, ROUTE_GROUP = null, routeCellKey = '';
   var seed = 20261201, FRAMES = 0;
+  window.__err = []; window.addEventListener('error', function (e) { window.__err.push(String(e.message)); });
 
   function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
   function cellX(i) { return i * PITCH - CX; }
@@ -1031,6 +1032,10 @@
         model.traverse(function (o) { if (o.isMesh) o.frustumCulled = false; });
         DOT.add(model);
         RUNNER3D = model; RUNNER_READY = true;
+        ['LeftShoulder','LeftArm','LeftForeArm','LeftHand','RightShoulder','RightArm','RightForeArm','RightHand'].forEach(function (nm) {
+          var bn = model.getObjectByName(nm);
+          if (bn) RUNNER_ARMS.push({ b: bn, q: bn.quaternion.clone() });
+        });
         if (gltf.animations && gltf.animations.length) {
           var clip0 = gltf.animations[0];
           var tracks = clip0.tracks.filter(function (tr) { return !/\.position$/i.test(tr.name); });
@@ -1402,7 +1407,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         ar.rotation.set(-Math.PI / 2, 0, back ? Math.PI : 0);
       }
     }
-    if (RUNNER_MIXER) RUNNER_MIXER.update(dt);
+    if (RUNNER_MIXER) { RUNNER_MIXER.update(dt); for (var ra = 0; ra < RUNNER_ARMS.length; ra++) RUNNER_ARMS[ra].b.quaternion.copy(RUNNER_ARMS[ra].q); }
     trailT += dt;
     if (trailT > 0.18 && trailGeo) {
       trailT = 0;
@@ -1716,6 +1721,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   })();
 
   window.__maze = {
+    z: function () { return mapZoom; },
     zoom: function (z, tx, tz) { if (typeof z === 'number') mapZoom = z; if (typeof tx === 'number') mapTX = tx; if (typeof tz === 'number') mapTZ = tz; applyMapCam(); },
     pos: function (x, z, y) { pos.x = x; pos.z = z; if (typeof y === 'number') yaw = y; },
     view: function (v) { VIEW = v; SPLIT = (v === 'split'); document.body.classList.toggle('map', v === 'map'); },
