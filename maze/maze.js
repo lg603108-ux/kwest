@@ -287,9 +287,9 @@
     var g = cv.getContext('2d'); g.clearRect(0, 0, s, s);
     // мягкий бирюзовый ореол, чтобы чёрная фигурка читалась на улице
     var rg = g.createRadialGradient(80, 82, 8, 80, 82, 62);
-    rg.addColorStop(0, 'rgba(47,215,201,.45)'); rg.addColorStop(1, 'rgba(47,215,201,0)');
+    rg.addColorStop(0, 'rgba(47,215,201,.10)'); rg.addColorStop(1, 'rgba(47,215,201,0)');
     g.fillStyle = rg; g.beginPath(); g.arc(80, 82, 62, 0, 7); g.fill();
-    g.fillStyle = '#05080a'; g.strokeStyle = 'rgba(95,240,226,1)'; g.lineWidth = 4;
+    g.fillStyle = '#020406'; g.strokeStyle = 'rgba(95,240,226,.95)'; g.lineWidth = 2.5;
     // плечи и торс
     g.beginPath(); g.ellipse(80, 92, 30, 36, 0, 0, 7); g.fill(); g.stroke();
     // руки
@@ -309,7 +309,7 @@
     g.fillStyle = '#2fd7c9';
     g.fillRect(52, 78, 24, 96);
     g.beginPath(); g.moveTo(20, 86); g.lineTo(108, 86); g.lineTo(64, 18); g.closePath(); g.fill();
-    g.shadowBlur = 0; g.fillStyle = 'rgba(180,255,248,.35)';
+    g.shadowBlur = 0; g.fillStyle = '#2fd7c9';
     g.fillRect(60, 86, 8, 80);
     return new THREE.CanvasTexture(cv);
   }
@@ -401,10 +401,31 @@
     }
 
     // фонари по углам кварталов
-    for (var li = 0; li <= N; li += 2) for (var lj = 0; lj <= N; lj += 2) {
-      if (li >= N || lj >= N) continue;
-      mazeLamp(cellX(li) + 10.9, cellZ(lj) + 10.9, li % 4 ? 1 : -1);
+    for (var li = 0; li < N; li++) for (var lj = 0; lj < N; lj++) {
+      if ((li + lj) % 2) continue;
+      mazeLamp(cellX(li) + 10.9, cellZ(lj) + 10.9, li % 4 ? 1 : -1, (li + lj) % 4 === 0);
     }
+
+    // фонари в середине кварталов
+    for (var mi = 0; mi < N - 1; mi++) for (var mj = 0; mj < N - 1; mj++) {
+      if ((mi + mj) % 2) continue;
+      mazeLamp(cellX(mi) + 27.5, cellZ(mj) + 10.9, 1, (mi + mj) % 4 === 0);
+      mazeLamp(cellX(mi) + 10.9, cellZ(mj) + 27.5, -1, false);
+    }
+
+    // аномальные гнёзда на улицах
+    [[-110, 44], [55, -110], [110, 55]].forEach(function (npos) {
+      var cm = new THREE.MeshBasicMaterial({ color: 0x66fff2 });
+      for (var ci = 0; ci < 8; ci++) {
+        var ch = 0.3 + rnd() * 0.9;
+        var cc = new THREE.Mesh(new THREE.ConeGeometry(0.08 + rnd() * 0.08, ch, 4), cm);
+        cc.position.set(npos[0] + (rnd() - 0.5) * 1.6, ch / 2, npos[1] + (rnd() - 0.5) * 1.6);
+        cc.rotation.set((rnd() - 0.5) * 0.6, rnd() * 3, (rnd() - 0.5) * 0.6); WORLD.add(cc);
+      }
+      var ns = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x2fd7c9, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.45 }));
+      ns.scale.set(4, 4, 1); ns.position.set(npos[0], 0.8, npos[1]); WORLD.add(ns);
+      var nl = new THREE.PointLight(0x2fd7c9, 0.7, 10); nl.position.set(npos[0], 0.9, npos[1]); WORLD.add(nl);
+    });
 
     // лаборатория: перемычка с дверью, лицом к центральной площади
     var labH = 26;
@@ -473,15 +494,15 @@
     // маркеры карты
     MARKERS = new THREE.Group(); scene.add(MARKERS);
     DOT = new THREE.Group();
-    var dplane = new THREE.Mesh(new THREE.PlaneGeometry(13, 17),
+    var dplane = new THREE.Mesh(new THREE.PlaneGeometry(20, 26),
       new THREE.MeshBasicMaterial({ map: personTex(), transparent: true, depthTest: true, depthWrite: false }));
     dplane.rotation.x = -Math.PI / 2; dplane.position.y = 0.25; dplane.renderOrder = 21; DOT.add(dplane);
     var dring = new THREE.Mesh(new THREE.RingGeometry(4.4, 5.2, 32),
       new THREE.MeshBasicMaterial({ color: 0x2fd7c9, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
     dring.rotation.x = -Math.PI / 2; dring.position.y = 0.2; dring.renderOrder = 20; DOT.add(dring);
-    var darrow = new THREE.Mesh(new THREE.PlaneGeometry(7, 10.5),
+    var darrow = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 9.2),
       new THREE.MeshBasicMaterial({ map: arrowTex(), transparent: true, depthTest: true, depthWrite: false }));
-    darrow.rotation.set(-Math.PI / 2, 0, 0); darrow.position.set(0, 0.3, -10); darrow.renderOrder = 22; DOT.add(darrow);
+    darrow.rotation.set(-Math.PI / 2, 0, 0); darrow.position.set(0, 0.3, -14.5); darrow.renderOrder = 22; DOT.add(darrow);
     DOT.userData.arrow = darrow;
     DOT.position.set(pos.x, 0, pos.z); MARKERS.add(DOT);
     for (var spi = 0; spi < SPIDERS.length; spi++) {
@@ -588,7 +609,7 @@
 
 
 
-  function mazeLamp(x, z, dir) {
+  function mazeLamp(x, z, dir, light) {
     var poleM = new THREE.MeshLambertMaterial({ color: 0x101719 });
     var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 6.4, 6), poleM);
     pole.position.set(x, 3.2, z); WORLD.add(pole);
@@ -598,6 +619,10 @@
     head.position.set(x + dir * 1.45, 6.28, z); WORLD.add(head);
     var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x9ff4ec, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 }));
     sp.scale.set(3.2, 3.2, 1); sp.position.set(x + dir * 1.45, 6.28, z); WORLD.add(sp);
+    if (light) {
+      var pl = new THREE.PointLight(0x9ff4ec, 0.55, 18);
+      pl.position.set(x + dir * 1.45, 6.0, z); WORLD.add(pl);
+    }
   }
 
   // ——— пауки ———
@@ -616,6 +641,9 @@
         sp.position.set(cellX(SPIDERS[i].i), 0, cellZ(SPIDERS[i].j));
         sp.rotation.y = Math.random() * 6.28;
         WORLD.add(sp);
+        var sg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x2fd7c9, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.4 }));
+        sg.scale.set(3.4, 3.4, 1); sg.position.set(sp.position.x, 0.7, sp.position.z); WORLD.add(sg);
+        var sl = new THREE.PointLight(0x2fd7c9, 0.5, 9); sl.position.set(sp.position.x, 0.8, sp.position.z); WORLD.add(sl);
       }
     }, undefined, function () {});
   }
