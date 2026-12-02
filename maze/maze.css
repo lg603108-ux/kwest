@@ -54,3 +54,6 @@ body.map .cluster{display:none}
   .pb.act{height:40px;font-size:10px}
   #side button{padding:10px 12px;font-size:11px}
 }
+
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .16s ease;z-index:60}
+#fade.on{opacity:1}

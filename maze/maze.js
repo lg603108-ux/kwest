@@ -2,11 +2,15 @@
 (function () {
   'use strict';
 
-  var N = 7, PITCH = 55, BLOCK = 34, ROAD = 21, HALF = BLOCK / 2;
+  var N = 9, PITCH = 55, BLOCK = 34, ROAD = 21, HALF = BLOCK / 2;
   var CX = (N - 1) * PITCH / 2, CZ = CX;
-  var START = { i: 0, j: 3 }, LAB = { i: 3, j: 3 };
-  var EYE = 1.72, SPEED = 7.0, BACK = 4.6, TURN = 2.3;
+  var RING = CX + ROAD, FIELD = 2 * CX + 2 * ROAD;
+  var START = { i: 0, j: 0 }, LAB = { i: 4, j: 4 };
+  var EYE = 1.72, SPEED = 7.0, BACK = 4.6, TURN = 1.25;
   var TOTAL_CRY = 6;
+  var TUNNELS = [], tunnelState = null, tunnelCool = 0, turnVel = 0;
+  var DOOR = null, WIN = false;
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
 
   var canvas = document.getElementById('c');
   var note = document.getElementById('note');
@@ -56,7 +60,7 @@
   function genOnce() {
     var i, j;
     for (i = 0; i < N; i++) { openE[i] = []; openN[i] = []; for (j = 0; j < N; j++) { openE[i][j] = false; openN[i][j] = false; } }
-    var vis = {}, stack = [], cur = { i: START.i, j: START.j };
+    var vis = {}, stack = [], cur = { i: LAB.i, j: LAB.j };
     vis[cur.i + ',' + cur.j] = 1;
     while (true) {
       var nb = [];
@@ -75,33 +79,29 @@
     }
     // петли: лабиринт не должен быть одной длинной кишкой
     for (i = 0; i < N; i++) for (j = 0; j < N; j++) {
-      if (i < N - 1 && !openE[i][j] && rnd() < 0.05) openE[i][j] = true;
-      if (j < N - 1 && !openN[i][j + 1] && rnd() < 0.05) openN[i][j + 1] = true;
+      if (i < N - 1 && !openE[i][j] && rnd() < 0.03) openE[i][j] = true;
+      if (j < N - 1 && !openN[i][j + 1] && rnd() < 0.03) openN[i][j + 1] = true;
     }
-    // лаборатория в центре: дверь смотрит на центральную площадь
+    // лаборатория в центре: вход с юга
     openN[LAB.i][LAB.j] = false;
     openN[LAB.i][LAB.j + 1] = true;
   }
-  function cloneRows(a) { var o = []; for (var i = 0; i < a.length; i++) o.push(a[i].slice()); return o; }
-  function leafCount() {
-    var c = 0;
-    for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) if (deg(i, j) === 1) c++;
-    return c;
-  }
-  function makeMaze() {
-    var bestE = null, bestN = null, bestC = -1, bestSeed = seed;
-    for (var att = 0; att < 24; att++) {
-      seed = 20261201 + att * 7919;
-      genOnce();
-      var c = leafCount();
-      if (c > bestC) { bestC = c; bestE = cloneRows(openE); bestN = cloneRows(openN); bestSeed = seed; }
-      if (c >= 8 && att >= 5) break;
+  function distMap(si, sj) {
+    var d = {}, key = si + ',' + sj, q = [{ i: si, j: sj }];
+    d[key] = 0;
+    while (q.length) {
+      var c = q.shift(), a = nbrs(c.i, c.j), ck = c.i + ',' + c.j;
+      for (var k = 0; k < a.length; k++) {
+        var nk = a[k].i + ',' + a[k].j;
+        if (d[nk] !== undefined) continue;
+        d[nk] = d[ck] + 1; q.push(a[k]);
+      }
     }
-    openE = bestE; openN = bestN; seed = bestSeed;
+    return d;
   }
-
-  function bfs() {
-    var prev = {}, q = [START], seen = {}; seen[START.i + ',' + START.j] = 1;
+  function pathToLab(si, sj) {
+    var prev = {}, q = [{ i: si, j: sj }], seen = {};
+    seen[si + ',' + sj] = 1;
     while (q.length) {
       var c = q.shift();
       if (c.i === LAB.i && c.j === LAB.j) break;
@@ -112,69 +112,130 @@
         seen[key] = 1; prev[key] = c; q.push(n);
       }
     }
+    if (!seen[LAB.i + ',' + LAB.j]) return [];
     var path = [], at = { i: LAB.i, j: LAB.j };
-    while (at) { path.unshift(at); if (at.i === START.i && at.j === START.j) break; at = prev[at.i + ',' + at.j]; }
+    while (at) { path.unshift(at); if (at.i === si && at.j === sj) break; at = prev[at.i + ',' + at.j]; }
     return path;
   }
-
-  function chooseRooms() {
-    var list = [], i, j;
+  function planLevel() {
+    var i, j, dl = distMap(LAB.i, LAB.j), best = null, bestD = -1;
     for (i = 0; i < N; i++) for (j = 0; j < N; j++) {
-      if ((i === START.i && j === START.j) || (i === LAB.i && j === LAB.j)) continue;
-      if (deg(i, j) === 1) list.push({ i: i, j: j });
+      if (i === LAB.i && j === LAB.j) continue;
+      if (deg(i, j) < 2) continue;
+      var dv = dl[i + ',' + j] || 0;
+      if (dv > bestD) { bestD = dv; best = { i: i, j: j }; }
     }
-    // равномерно по лабиринту: сначала по удалённости от старта
-    var dist = {}, q = [START]; dist[START.i + ',' + START.j] = 0;
-    while (q.length) {
-      var c = q.shift(), a = nbrs(c.i, c.j);
-      for (var k = 0; k < a.length; k++) {
-        var key = a[k].i + ',' + a[k].j;
-        if (dist[key] !== undefined) continue;
-        dist[key] = dist[c.i + ',' + c.j] + 1; q.push(a[k]);
+    if (!best || bestD < 14) return null;
+    var start = best, path = pathToLab(start.i, start.j);
+    if (path.length < 18) return null;
+    var leaves = [];
+    for (i = 0; i < N; i++) for (j = 0; j < N; j++) {
+      if ((i === start.i && j === start.j) || (i === LAB.i && j === LAB.j)) continue;
+      if (deg(i, j) === 1) leaves.push({ i: i, j: j });
+    }
+    if (leaves.length < 10) return null;
+    for (var li = 0; li < leaves.length; li++) {
+      var lf = leaves[li], dlf = distMap(lf.i, lf.j), m = 1e9;
+      for (var pi = 0; pi < path.length; pi++) {
+        var v = dlf[path[pi].i + ',' + path[pi].j];
+        if (v !== undefined && v < m) m = v;
       }
+      lf.dp = m;
     }
-    list.sort(function (u, v) { return (dist[u.i + ',' + u.j] || 0) - (dist[v.i + ',' + v.j] || 0); });
-    var out = [], used = {};
-    if (!list.length) return out;
-    for (var n = 0; n < 3; n++) {
-      var idx = Math.floor(n * list.length / 3);
-      var k = idx;
-      while (k < list.length && used[k]) k++;
-      if (k >= list.length) { k = idx; while (k > 0 && used[k]) k--; }
-      if (used[k]) continue;
-      used[k] = 1; out.push(list[k]);
+    var ds = distMap(start.i, start.j);
+    function pick(n, limit, exclude) {
+      var near = [], used = {};
+      for (var q2 = 0; q2 < leaves.length; q2++) {
+        var l2 = leaves[q2], k2 = l2.i + ',' + l2.j;
+        if (l2.dp > limit || used[k2] || (exclude && exclude[k2])) continue;
+        near.push(l2);
+      }
+      near.sort(function (u, v2) { return (ds[u.i + ',' + u.j] || 0) - (ds[v2.i + ',' + v2.j] || 0); });
+      var out = [];
+      for (var q3 = 0; q3 < n && near.length; q3++) {
+        var idx = Math.round(q3 * (near.length - 1) / Math.max(1, n - 1));
+        var cand = near[idx];
+        if (out.indexOf(cand) < 0) out.push(cand);
+      }
+      return out;
     }
-    return out;
+    var rooms = pick(6, 3, null);
+    if (rooms.length < 6) return null;
+    var used = {}; rooms.forEach(function (r2) { used[r2.i + ',' + r2.j] = 1; });
+    var spiders = pick(3, 5, used);
+    if (spiders.length < 3) return null;
+    // жадный обход кристаллов от старта, затем лаборатория
+    var cur = start, left = rooms.slice(), total = 0;
+    while (left.length) {
+      var d2 = distMap(cur.i, cur.j), bi = 0, bd = 1e9;
+      for (var q4 = 0; q4 < left.length; q4++) {
+        var dv2 = d2[left[q4].i + ',' + left[q4].j];
+        if (dv2 !== undefined && dv2 < bd) { bd = dv2; bi = q4; }
+      }
+      total += bd; cur = left[bi]; left.splice(bi, 1);
+    }
+    total += distMap(cur.i, cur.j)[LAB.i + ',' + LAB.j];
+    return { start: start, path: path, rooms: rooms, spiders: spiders, tour: total, dist: ds };
+  }
+  function makeMaze() {
+    var best = null;
+    for (var att = 0; att < 90; att++) {
+      seed = 20261201 + att * 7919;
+      genOnce();
+      var pl = planLevel();
+      if (!pl) continue;
+      var score = Math.abs(pl.tour - 85);
+      if (!best || score < best.score) best = { score: score, att: att, pl: pl, seed: seed };
+      if (score === 0) break;
+    }
+    if (!best) { genOnce(); return; }
+    seed = best.seed; genOnce();
+    START = best.pl.start;
+    PATH = best.pl.path.map(function (q5) { return { i: q5.i, j: q5.j }; });
+    rooms = best.pl.rooms;
+    SPIDER_ROOMS = best.pl.spiders;
+    window.__plan = { tour: best.pl.tour, cells: best.pl.path.length, start: START, rooms: rooms, spiders: SPIDER_ROOMS };
   }
 
 
-  function chooseSpiderRooms(usedRooms) {
-    var used = {};
-    usedRooms.forEach(function (r) { used[r.i + ',' + r.j] = 1; });
-    var list = [], i, j;
-    for (i = 0; i < N; i++) for (j = 0; j < N; j++) {
-      if ((i === START.i && j === START.j) || (i === LAB.i && j === LAB.j)) continue;
-      if (deg(i, j) !== 1) continue;
-      if (used[i + ',' + j]) continue;
-      list.push({ i: i, j: j });
-    }
-    if (!list.length) return [];
-    var dist = {}, q = [START]; dist[START.i + ',' + START.j] = 0;
-    while (q.length) {
-      var c = q.shift(), a = nbrs(c.i, c.j);
-      for (var k = 0; k < a.length; k++) {
-        var key = a[k].i + ',' + a[k].j;
-        if (dist[key] !== undefined) continue;
-        dist[key] = dist[c.i + ',' + c.j] + 1; q.push(a[k]);
+  // ——— тоннели: две точки маршрута уходят под землю ———
+  function planTunnels() {
+    TUNNELS = [];
+    if (PATH.length < 22) return;
+    var idxs = [Math.floor(PATH.length * 0.40), Math.floor(PATH.length * 0.74)];
+    for (var n = 0; n < idxs.length; n++) {
+      var k = idxs[n];
+      if (k < 4 || k > PATH.length - 4) continue;
+      var a = PATH[k - 1], b = PATH[k];
+      if ((a.i === LAB.i && a.j === LAB.j) || (b.i === LAB.i && b.j === LAB.j)) continue;
+      var dup = false;
+      for (var q = 0; q < TUNNELS.length; q++) {
+        var tt = TUNNELS[q];
+        if ((tt.a.i === a.i && tt.a.j === a.j && tt.b.i === b.i && tt.b.j === b.j) ||
+            (tt.a.i === b.i && tt.a.j === b.j && tt.b.i === a.i && tt.b.j === a.j)) dup = true;
       }
+      if (dup) continue;
+      TUNNELS.push(makeTunnel(a, b));
     }
-    list.sort(function (u, v) { return (dist[v.i + ',' + v.j] || 0) - (dist[u.i + ',' + u.j] || 0); });
-    var out = [];
-    for (var n = 0; n < 3 && n < list.length; n++) out.push(list[Math.floor(n * list.length / Math.min(3, list.length))]);
-    return out;
+    window.__tunnels = TUNNELS;
+  }
+  function makeTunnel(a, b) {
+    var horiz = a.j === b.j;
+    var ax = cellX(a.i), az = cellZ(a.j), bx = cellX(b.i), bz = cellZ(b.j);
+    var c0 = horiz ? Math.min(ax, bx) : Math.min(az, bz);
+    var c1 = horiz ? Math.max(ax, bx) : Math.max(az, bz);
+    var side = horiz ? az : ax;
+    var mid = (c0 + c1) / 2;
+    return {
+      a: a, b: b, horiz: horiz, c0: c0, c1: c1, side: side, mid: mid,
+      hatchA: horiz ? { x: c0 + 10, z: side } : { x: side, z: c0 + 10 },
+      hatchB: horiz ? { x: c1 - 10, z: side } : { x: side, z: c1 - 10 },
+      corrStart: c0 + 12, corrEnd: c1 - 12, len: (c1 - 12) - (c0 + 12)
+    };
   }
 
   // ——— материалы ———
+  function texFrom(cv) { var t = new THREE.CanvasTexture(cv); try { t.encoding = THREE.sRGBEncoding; } catch (e) {} return t; }
   var TEX = {}, MATCACHE = {};
   function faceMat(key, tex, w, h, col) {
     var c = col || 0xa8b1b4;
@@ -278,7 +339,9 @@
         }
       }
       var t = new THREE.CanvasTexture(cv); t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      try { t.encoding = THREE.sRGBEncoding; } catch (err) {}
       var e = new THREE.CanvasTexture(ev); e.anisotropy = 4; e.wrapS = e.wrapT = THREE.RepeatWrapping;
+      try { e.encoding = THREE.sRGBEncoding; } catch (err) {}
       TILES.push({ map: t, em: e });
     }
     return TILES;
@@ -316,7 +379,7 @@
     var rg = g.createRadialGradient(64, 64, 4, 64, 64, 62);
     rg.addColorStop(0, 'rgba(0,0,0,.72)'); rg.addColorStop(0.55, 'rgba(0,0,0,.35)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = rg; g.fillRect(0, 0, sz, sz);
-    return new THREE.CanvasTexture(cv);
+    return texFrom(cv);
   }
   function glowTex() {
     var s = 128, cv = document.createElement('canvas'); cv.width = cv.height = s;
@@ -324,7 +387,7 @@
     rg.addColorStop(0, 'rgba(150,255,245,.95)'); rg.addColorStop(.35, 'rgba(48,229,220,.5)');
     rg.addColorStop(1, 'rgba(20,120,120,0)');
     g.fillStyle = rg; g.fillRect(0, 0, s, s);
-    return new THREE.CanvasTexture(cv);
+    return texFrom(cv);
   }
   function doorTex() {
     var w = 256, h = 340, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
@@ -348,7 +411,7 @@
     g.lineWidth = 7; g.strokeStyle = 'rgba(240,255,253,.95)'; g.stroke();
     g.beginPath(); g.moveTo(s / 2, 12); g.lineTo(s / 2 - 15, 44); g.lineTo(s / 2 + 15, 44); g.closePath();
     g.fillStyle = '#eafcfa'; g.fill();
-    var t = new THREE.CanvasTexture(cv); return t;
+    var t = texFrom(cv); return t;
   }
 
   function personTex() {
@@ -369,7 +432,7 @@
     // ноги
     g.beginPath(); g.ellipse(68, 136, 9, 18, 0.05, 0, 7); g.fill(); g.stroke();
     g.beginPath(); g.ellipse(92, 136, 9, 18, -0.05, 0, 7); g.fill(); g.stroke();
-    return new THREE.CanvasTexture(cv);
+    return texFrom(cv);
   }
   function arrowTex() {
     var w = 128, h = 192, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
@@ -380,7 +443,7 @@
     g.beginPath(); g.moveTo(20, 86); g.lineTo(108, 86); g.lineTo(64, 18); g.closePath(); g.fill();
     g.shadowBlur = 0; g.fillStyle = '#2fd7c9';
     g.fillRect(60, 86, 8, 80);
-    return new THREE.CanvasTexture(cv);
+    return texFrom(cv);
   }
   function spiderIcon() {
     var s = 192, cv = document.createElement('canvas'); cv.width = cv.height = s;
@@ -405,14 +468,14 @@
     g.fillStyle = '#5ff0e2';
     g.beginPath(); g.arc(86, 58, 4.5, 0, 7); g.fill();
     g.beginPath(); g.arc(106, 58, 4.5, 0, 7); g.fill();
-    return new THREE.CanvasTexture(cv);
+    return texFrom(cv);
   }
   function cryTex() {
     var s = 96, cv = document.createElement('canvas'); cv.width = cv.height = s;
     var g = cv.getContext('2d');
     g.beginPath(); g.moveTo(48, 8); g.lineTo(78, 48); g.lineTo(48, 88); g.lineTo(18, 48); g.closePath();
     g.fillStyle = '#3ce3d8'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#d8fffb'; g.stroke();
-    return new THREE.CanvasTexture(cv);
+    return texFrom(cv);
   }
 
 
@@ -431,7 +494,7 @@
     var rg = g.createRadialGradient(128, 128, 8, 128, 128, 120);
     rg.addColorStop(0, 'rgba(150,255,250,.95)'); rg.addColorStop(0.5, 'rgba(40,235,235,.5)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = rg; g.fillRect(0, 0, s, s);
-    return new THREE.CanvasTexture(cv);
+    return texFrom(cv);
   }
   var CRYSTAL_ANIM = [];
   function crystalUnit(x, y, z, sc, withLight) {
@@ -443,7 +506,7 @@
       new THREE.MeshBasicMaterial({ map: crystalSwirl(), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
     inner.scale.set(0.95, 2.5, 0.75); inner.renderOrder = 3; g.add(inner);
     var core = new THREE.Mesh(new THREE.OctahedronGeometry(0.27 * sc, 0),
-      new THREE.MeshBasicMaterial({ color: 0x9efff8 }));
+      new THREE.MeshBasicMaterial({ color: 0x8df6ee }));
     core.scale.set(0.8, 2.3, 0.6); g.add(core);
     var shardM = new THREE.MeshPhongMaterial({ color: 0x9fe4e0, specular: 0xffffff, shininess: 90, transparent: true, opacity: 0.7, flatShading: true });
     for (var i = 0; i < 4; i++) {
@@ -455,7 +518,6 @@
     var gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x38e8f8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }));
     gl.scale.set(4.6 * sc, 4.6 * sc, 1); gl.renderOrder = 2; g.add(gl);
     if (withLight) {
-      var li = new THREE.PointLight(0x38e8f8, 1.0, 16); li.position.set(0, 0.4, 0); g.add(li);
     }
     WORLD.add(g);
     CRYSTAL_ANIM.push({ g: g, y: y, seed: Math.random() * 6.28 });
@@ -480,6 +542,111 @@
   // ——— геометрия ———
   function addRect(x, z, hx, hz) { rects.push({ x: x, z: z, hx: hx, hz: hz }); }
 
+  function buildTunnels() {
+    var conc = new THREE.MeshLambertMaterial({ color: 0x2b3337 });
+    var conc2 = new THREE.MeshLambertMaterial({ color: 0x161d20 });
+    var darkM = new THREE.MeshLambertMaterial({ color: 0x070b0d });
+    var pipeM = new THREE.MeshLambertMaterial({ color: 0x1c2629 });
+    var lampM = new THREE.MeshBasicMaterial({ color: 0xbff6f0 });
+    var wetM = new THREE.MeshPhongMaterial({ color: 0x0f1719, shininess: 90, specular: 0x3d6d70 });
+    function bx(w, h, d, x, y, z, m) {
+      var o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+      o.position.set(x, y, z); WORLD.add(o); return o;
+    }
+    function hatch(h) {
+      var g = new THREE.Group(); g.position.set(h.x, 0, h.z);
+      var f = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.5, 4.6), conc);
+      f.position.y = 0.25; g.add(f);
+      var hole = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6), new THREE.MeshBasicMaterial({ color: 0x010304 }));
+      hole.rotation.x = -Math.PI / 2; hole.position.y = 0.52; g.add(hole);
+      // бетонный оголовок с проходом
+      [[0, 2.55, 4.6, 0.45], [0, -2.55, 4.6, 0.45], [2.05, 0, 0.45, 4.2], [-2.05, 0, 0.45, 4.2]].forEach(function (e) {
+        var w = new THREE.Mesh(new THREE.BoxGeometry(e[2], 1.15, e[3]), conc2);
+        w.position.set(e[0], 0.58, e[1]); g.add(w);
+      });
+      [[0, 2.55], [0, -2.55], [2.05, 0], [-2.05, 0]].forEach(function (e) {
+        var bar = new THREE.Mesh(new THREE.BoxGeometry(e[0] ? 0.12 : 3.4, 0.1, e[1] ? 0.12 : 3.4), lampM);
+        bar.position.set(e[0] * 0.94, 1.19, e[1] * 0.94); g.add(bar);
+      });
+      var sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: mapLabel('СПУСК').material.map, color: 0xbfeee8, transparent: true, depthTest: true, depthWrite: false, opacity: 0.9 }));
+      sign.scale.set(3.6, 0.9, 1); sign.position.set(0, 1.75, 2.7); g.add(sign);
+      var sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x2fd7c9, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.35 }));
+      sp2.scale.set(5.4, 5.4, 1); sp2.position.set(0, 0.9, 0); g.add(sp2);
+      WORLD.add(g);
+      return g;
+    }
+    for (var ti = 0; ti < TUNNELS.length; ti++) {
+      var t = TUNNELS[ti], hz = t.horiz;
+      // люки-спуски
+      hatch(t.hatchA); hatch(t.hatchB);
+      // завал на поверхности: единственный путь — под землёй
+      var midX = hz ? t.mid : t.side, midZ = hz ? t.side : t.mid;
+      for (var r = 0; r < 11; r++) {
+        var rw = 1.2 + rnd() * 3.8, rh = 0.5 + rnd() * 3.0, rd = 1.2 + rnd() * 2.6;
+        var rx = midX + (hz ? (rnd() - 0.5) * 3.0 : (rnd() - 0.5) * 18);
+        var rz = midZ + (hz ? (rnd() - 0.5) * 18 : (rnd() - 0.5) * 3.0);
+        var rk = new THREE.Mesh(new THREE.BoxGeometry(rw, rh, rd), r % 3 ? conc2 : conc);
+        rk.position.set(rx, rh / 2 - 0.1, rz); rk.rotation.set((rnd() - 0.5) * 0.7, rnd() * 3, (rnd() - 0.5) * 0.7); WORLD.add(rk);
+      }
+      // наклонная плита и арматура
+      var slab = new THREE.Mesh(new THREE.BoxGeometry(hz ? 0.55 : 7.5, 4.6, hz ? 7.5 : 0.55), conc);
+      slab.position.set(midX, 1.9, midZ); slab.rotation.set(0, rnd() * 3, hz ? 0.45 : 0);
+      WORLD.add(slab);
+      [[-6, 0], [4, 0], [0, -6]].forEach(function (e) {
+        var rebar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.2, 4), darkM);
+        rebar.position.set(midX + (hz ? e[1] : e[0]), 2.2, midZ + (hz ? e[0] : e[1]));
+        rebar.rotation.set((rnd() - 0.5) * 1.2, rnd() * 2, (rnd() - 0.5) * 1.2); WORLD.add(rebar);
+      });
+      var warn = new THREE.Mesh(new THREE.BoxGeometry(hz ? 0.35 : 5.0, 0.2, hz ? 5.0 : 0.35), new THREE.MeshBasicMaterial({ color: 0xbfa27a }));
+      warn.position.set(midX, 2.9, midZ); WORLD.add(warn);
+      addRect(midX, midZ, hz ? 1.7 : ROAD / 2, hz ? ROAD / 2 : 1.7);
+      // коридор под улицей
+      var cx = hz ? (t.corrStart + t.corrEnd) / 2 : t.side;
+      var cz = hz ? t.side : (t.corrStart + t.corrEnd) / 2;
+      var L = t.len;
+      var floorM = wetM;
+      var fl = new THREE.Mesh(new THREE.BoxGeometry(hz ? L : 6.8, 0.5, hz ? 6.8 : L), floorM);
+      fl.position.set(cx, -3.45, cz); WORLD.add(fl);
+      var ceil = new THREE.Mesh(new THREE.BoxGeometry(hz ? L : 6.8, 0.4, hz ? 6.8 : L), conc2);
+      ceil.position.set(cx, -0.55, cz); WORLD.add(ceil);
+      [[0, 3.3], [0, -3.3]].forEach(function (e) {
+        var wl = new THREE.Mesh(new THREE.BoxGeometry(hz ? L : 0.4, 3.2, hz ? 0.4 : L), conc);
+        wl.position.set(cx + (hz ? 0 : e[1]), -1.75, cz + (hz ? e[1] : 0)); WORLD.add(wl);
+      });
+      [[t.corrStart], [t.corrEnd]].forEach(function (e) {
+        var ew = new THREE.Mesh(new THREE.BoxGeometry(hz ? 0.4 : 6.8, 3.2, hz ? 6.8 : 0.4), conc2);
+        ew.position.set(hz ? e[0] : cx, -1.75, hz ? cz : e[0]); WORLD.add(ew);
+      });
+      // лампы и трубы
+      for (var lp = t.corrStart + 3; lp < t.corrEnd - 2; lp += 6) {
+        var lx = hz ? lp : cx - 2.9, lz = hz ? cz - 2.9 : lp;
+        var lb2 = new THREE.Mesh(new THREE.BoxGeometry(hz ? 1.5 : 0.12, 0.1, hz ? 0.12 : 1.5), lampM);
+        lb2.position.set(lx, -0.76, lz); WORLD.add(lb2);
+        var gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xbff6f0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.32 }));
+        gl.scale.set(3.6, 3.6, 1); gl.position.set(lx, -0.9, lz); WORLD.add(gl);
+        var pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, L - 2, 6), pipeM);
+        pipe.rotation.z = Math.PI / 2; pipe.rotation.y = hz ? 0 : Math.PI / 2;
+        pipe.position.set(hz ? cx : cx + 2.9, -0.95, hz ? cz + 2.9 : cz); WORLD.add(pipe);
+      }
+      // лужи
+      for (var pu = 0; pu < 3; pu++) {
+        var pw = 2.4 + rnd() * 2.4;
+        var pud = new THREE.Mesh(new THREE.PlaneGeometry(pw, pw * 0.7), wetM);
+        pud.rotation.x = -Math.PI / 2;
+        pud.position.set(hz ? t.corrStart + 4 + rnd() * (L - 8) : cx + (rnd() - 0.5) * 3.6, -3.18, hz ? cz + (rnd() - 0.5) * 3.6 : t.corrStart + 4 + rnd() * (L - 8));
+        WORLD.add(pud);
+      }
+      // кристаллы в тоннеле
+      [[-5.5, 0.8], [5.5, -0.7]].forEach(function (o) {
+        var kx = hz ? t.mid + o[0] : t.side, kz = hz ? t.side : t.mid + o[0];
+        var ped = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, 0.55, 6), conc2);
+        ped.position.set(kx, -3.16, kz); WORLD.add(ped);
+        var cg = crystalUnit(kx, -2.35, kz, 0.8, true);
+        crystals.push({ x: kx, z: kz, mesh: cg, got: false, tunnel: ti });
+      });
+    }
+  }
+
   function buildWorld() {
     var i, j, m;
     WORLD = new THREE.Group(); scene.add(WORLD);
@@ -487,7 +654,7 @@
     var groundTex = TEX.road.clone(); groundTex.needsUpdate = true;
     groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping; groundTex.repeat.set(30, 30);
     var groundMat = new THREE.MeshPhongMaterial({ map: groundTex, color: 0x1c2529, shininess: 22, specular: 0x2a3d40 });
-    var ground = new THREE.Mesh(new THREE.PlaneGeometry(430, 430), groundMat);
+    var ground = new THREE.Mesh(new THREE.PlaneGeometry(FIELD + 60, FIELD + 60), groundMat);
     ground.rotation.x = -Math.PI / 2; WORLD.add(ground);
 
     var walkMat = new THREE.MeshPhongMaterial({ map: walkTexture(), color: 0x3a4549, shininess: 8, specular: 0x232f33 });
@@ -561,7 +728,6 @@
       }
       var ns = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x2fd7c9, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.45 }));
       ns.scale.set(4, 4, 1); ns.position.set(npos[0], 0.8, npos[1]); WORLD.add(ns);
-      var nl = new THREE.PointLight(0x2fd7c9, 0.7, 10); nl.position.set(npos[0], 0.9, npos[1]); WORLD.add(nl);
     });
 
     // лаборатория: перемычка с дверью, лицом к центральной площади
@@ -588,7 +754,7 @@
     var door = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 4.6),
       new THREE.MeshBasicMaterial({ map: doorTex() }));
     door.position.set(0, 2.3, doorZ + 0.03);
-    WORLD.add(door);
+    WORLD.add(door); DOOR = door;
     var lamp = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 0.14),
       new THREE.MeshBasicMaterial({ color: 0x9ff4ec }));
     lamp.position.set(0, 6.3, doorZ + 0.24); WORLD.add(lamp);
@@ -598,7 +764,7 @@
     // внешний контур
     var ringMat = blockMat(0, 420, 30);
     var ringY = 15;
-    [[-186, 0, 21, 420], [186, 0, 21, 420], [0, -186, 420, 21], [0, 186, 420, 21]].forEach(function (r) {
+    [[-RING, 0, 21, 2 * RING + 48], [RING, 0, 21, 2 * RING + 48], [0, -RING, 2 * RING + 48, 21], [0, RING, 2 * RING + 48, 21]].forEach(function (r) {
       var rb = new THREE.Mesh(new THREE.BoxGeometry(r[2], 30, r[3]), [ringMat, ringMat, roofMat, roofMat, ringMat, ringMat]);
       rb.position.set(r[0], ringY, r[1]); WORLD.add(rb);
       addRect(r[0], r[1], r[2] / 2, r[3] / 2);
@@ -669,8 +835,6 @@
       pole2.position.set(yardLampX, 2.8, yardLampZ); WORLD.add(pole2);
       var head2 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.24), warmM);
       head2.position.set(yardLampX, 5.55, yardLampZ); WORLD.add(head2);
-      var yardLight = new THREE.PointLight(0xffc98a, 0.75, 22);
-      yardLight.position.set(yardLampX, 5.3, yardLampZ); WORLD.add(yardLight);
     }
     for (var k = 0; k < rooms.length; k++) {
       var r = rooms[k], x = cellX(r.i), z = cellZ(r.j);
@@ -682,18 +846,20 @@
       var cap = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 3.1), stoneTop);
       cap.position.set(x, 0.79, z); WORLD.add(cap);
       addRect(x, z, 1.2, 1.7);
-      crystalUnit(x, 2.45, z, 1.0, true);
+      var bigCry = crystalUnit(x, 2.45, z, 1.0, true);
+      var extras = [];
       for (var ci = 0; ci < 2; ci++) {
         var cx2 = x + cpx * (ci ? -1.35 : 1.35);
         var cz2 = z + cpz * (ci ? -1.35 : 1.35);
-        var cg = crystalUnit(cx2, 2.05, cz2, 0.62, false);
-        crystals.push({ x: cx2, z: cz2, mesh: cg, got: false, i: r.i, j: r.j });
+        extras.push(crystalUnit(cx2, 2.05, cz2, 0.62, false));
       }
+      crystals.push({ x: x, z: z, mesh: bigCry, extras: extras, got: false, i: r.i, j: r.j });
     }
     for (var sk = 0; sk < SPIDER_ROOMS.length; sk++) {
       var sr = SPIDER_ROOMS[sk];
       buildCourt(cellX(sr.i), cellZ(sr.j), openDirOf(sr.i, sr.j));
     }
+    buildTunnels();
 
     // маркеры карты
     MARKERS = new THREE.Group(); scene.add(MARKERS);
@@ -725,6 +891,15 @@
         model.traverse(function (o) { if (o.isMesh) o.frustumCulled = false; });
         DOT.add(model);
         RUNNER3D = model; RUNNER_READY = true;
+        if (gltf.animations && gltf.animations.length) {
+          var clip0 = gltf.animations[0];
+          var tracks = clip0.tracks.filter(function (tr) { return !/\.position$/i.test(tr.name); });
+          try {
+            RUNNER_MIXER = new THREE.AnimationMixer(model);
+            RUNNER_MIXER.clipAction(new THREE.AnimationClip('run', clip0.duration, tracks)).play();
+            window.__runnerAnim = tracks.length + '/' + clip0.tracks.length;
+          } catch (err) { RUNNER_MIXER = null; }
+        }
         window.__runnerInfo = { sz: [sz.x, sz.y, sz.z], k: k };
         window.__runner3d = 'ok';
       }, undefined, function () { window.__runner3d = 'err'; });
@@ -803,7 +978,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
 
   function buildMapWorld() {
     MAPWORLD = new THREE.Group();
-    var gm = new THREE.Mesh(new THREE.PlaneGeometry(372, 372), new THREE.MeshLambertMaterial({ color: 0x243034 }));
+    var gm = new THREE.Mesh(new THREE.PlaneGeometry(FIELD, FIELD), new THREE.MeshLambertMaterial({ color: 0x243034 }));
     gm.rotation.x = -Math.PI / 2; gm.position.y = -0.02; MAPWORLD.add(gm);
     var roofM = new THREE.MeshLambertMaterial({ color: 0x0c1215 });
     var mtex = [TEX.f0, TEX.f1, TEX.f2];
@@ -824,6 +999,12 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       }
     }
     lb(0, cellZ(LAB.j) - PITCH / 2, ROAD, PITCH - ROAD, 26, 0, 0x0b1216);
+    for (var ti2 = 0; ti2 < TUNNELS.length; ti2++) {
+      var t2 = TUNNELS[ti2];
+      var tx = t2.horiz ? t2.mid : t2.side, tz = t2.horiz ? t2.side : t2.mid;
+      lb(tx, tz, t2.horiz ? t2.len : 5.4, t2.horiz ? 5.4 : t2.len, 0.6, 0, 0x05090b);
+      var tag = mapLabel('ТОННЕЛЬ'); tag.scale.set(54, 11.5, 1); tag.position.set(tx, 34, tz); MAPWORLD.add(tag); window.__tunnelTags = (window.__tunnelTags || 0) + 1;
+    }
     var dm = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.6), new THREE.MeshBasicMaterial({ color: 0x30e5dc }));
     dm.position.set(0, 1.9, cellZ(LAB.j) - ROAD / 2 + 0.02); MAPWORLD.add(dm);
     var labTop = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.6, 40),
@@ -836,7 +1017,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     var labPin = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 12, 6),
       new THREE.MeshBasicMaterial({ color: 0x9ff4ec, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
     labPin.position.set(0, 32, cellZ(LAB.j) - PITCH / 2); MAPWORLD.add(labPin);
-    [[-186, 0, 21, 420], [186, 0, 21, 420], [0, -186, 420, 21], [0, 186, 420, 21]].forEach(function (r) {
+    [[-RING, 0, 21, 2 * RING + 48], [RING, 0, 21, 2 * RING + 48], [0, -RING, 2 * RING + 48, 21], [0, RING, 2 * RING + 48, 21]].forEach(function (r) {
       lb(r[0], r[1], r[2], r[3], 20, 0, 0x060a0b);
     });
     scene.add(MAPWORLD);
@@ -884,10 +1065,6 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     head.position.set(x + dir * 1.45, 6.28, z); WORLD.add(head);
     var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x9ff4ec, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 }));
     sp.scale.set(3.2, 3.2, 1); sp.position.set(x + dir * 1.45, 6.28, z); WORLD.add(sp);
-    if (light) {
-      var pl = new THREE.PointLight(0x9ff4ec, 0.55, 18);
-      pl.position.set(x + dir * 1.45, 6.0, z); WORLD.add(pl);
-    }
   }
 
   // ——— пауки ———
@@ -899,7 +1076,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     var leftS = SPIDERS.length;
     if (note) { note.textContent = 'Готовим пауков…'; note.classList.remove('hide'); }
     for (var si = 0; si < SPIDERS.length; si++) {
-      (function (r) {
+      (function (r, idx) {
         var loader = new THREE.GLTFLoader();
         loader.load('../assets/mon_spider3d.glb', function (gltf) {
           var root = gltf.scene;
@@ -933,15 +1110,14 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
           wrap.rotation.y = Math.atan2(od.dx, od.dz) + Math.PI / 2;
           WORLD.add(wrap);
           wrap.userData.base = { x: cellX(r.i), z: cellZ(r.j) };
-          window.__spiders3d.push(wrap);
+          window.__spiders3d[idx] = wrap;
           window.__spiderStatus = 'ok';
           leftS--; if (leftS <= 0 && note) note.classList.add('hide');
-          var sl = new THREE.PointLight(0xdfe8ea, 0.55, 16); sl.position.set(cellX(r.i), 4.5, cellZ(r.j)); WORLD.add(sl);
           var shadow = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5),
             new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false, opacity: 0.5 }));
           shadow.rotation.x = -Math.PI / 2; shadow.position.set(cellX(r.i), 0.16, cellZ(r.j)); WORLD.add(shadow);
         }, undefined, function (e) { window.__spiderStatus = 'err ' + (e && (e.message || e.type) || e); leftS--; if (leftS <= 0 && note) note.classList.add('hide'); });
-      })(SPIDERS[si]);
+      })(SPIDERS[si], si);
     }
   }
 
@@ -951,12 +1127,12 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     i = Math.max(0, Math.min(N - 1, i)); j = Math.max(0, Math.min(N - 1, j));
     return { i: i, j: j };
   }
-  function bfsFrom(si, sj) {
+  function pathBetween(si, sj, ti, tj) {
     var prev = {}, q = [{ i: si, j: sj }], seen = {};
     seen[si + ',' + sj] = 1;
     while (q.length) {
       var c = q.shift();
-      if (c.i === LAB.i && c.j === LAB.j) break;
+      if (c.i === ti && c.j === tj) break;
       var a = nbrs(c.i, c.j);
       for (var k = 0; k < a.length; k++) {
         var n = a[k], key = n.i + ',' + n.j;
@@ -964,40 +1140,92 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         seen[key] = 1; prev[key] = c; q.push(n);
       }
     }
-    var path = [], at = { i: LAB.i, j: LAB.j };
-    if (!seen[LAB.i + ',' + LAB.j]) return [];
+    var path = [], at = { i: ti, j: tj };
+    if (!seen[ti + ',' + tj]) return [];
     while (at) { path.unshift(at); if (at.i === si && at.j === sj) break; at = prev[at.i + ',' + at.j]; }
     return path;
   }
+  function routeTarget() {
+    var best = null, bd = 1e18;
+    for (var i2 = 0; i2 < crystals.length; i2++) {
+      var cr = crystals[i2];
+      if (cr.got || cr.tunnel !== undefined) continue;
+      var dx2 = cr.x - pos.x, dz2 = cr.z - pos.z, d2 = dx2 * dx2 + dz2 * dz2;
+      if (d2 < bd) { bd = d2; best = cr; }
+    }
+    if (!best) return { i: LAB.i, j: LAB.j, key: 'lab' };
+    var cc = (best.i !== undefined && best.j !== undefined) ? { i: best.i, j: best.j } : cellAt(best.x, best.z);
+    return { i: cc.i, j: cc.j, key: 'c' + cc.i + ',' + cc.j };
+  }
   function updateRoute() {
-    var c = cellAt(pos.x, pos.z), key = c.i + ',' + c.j;
+    var c = cellAt(pos.x, pos.z), tg = routeTarget();
+    var key = c.i + ',' + c.j + '|' + tg.key;
     if (key === routeCellKey) return;
     routeCellKey = key;
-    var p = bfsFrom(c.i, c.j);
-    if (!p.length) { if (ROUTE_LINE) ROUTE_LINE.visible = false; return; }
+    var p = pathBetween(c.i, c.j, tg.i, tg.j);
+    if (!p.length) { if (ROUTE_GROUP) ROUTE_GROUP.visible = false; return; }
     var pts = [];
     for (var i = 0; i < p.length; i++) pts.push(new THREE.Vector3(cellX(p[i].i), 0.5, cellZ(p[i].j)));
-    if (ROUTE_GROUP) MARKERS.remove(ROUTE_GROUP);
-    ROUTE_GROUP = new THREE.Group();
-    for (var di = 1; di < p.length; di++) {
-      var nxt = p[Math.min(p.length - 1, di + 1)];
-      var dx = cellX(nxt.i) - cellX(p[di].i), dz = cellZ(nxt.j) - cellZ(p[di].j);
-      var yaw = Math.atan2(dx, dz);
-      var ar = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 6.5),
-        new THREE.MeshBasicMaterial({ map: arrowTex(), color: 0xe6ffff, transparent: true, depthWrite: false, opacity: 0.95 }));
-      ar.rotation.set(-Math.PI / 2, 0, -yaw);
-      ar.position.set(cellX(p[di].i), 0.8, cellZ(p[di].j));
-      ar.renderOrder = 20;
-      ROUTE_GROUP.add(ar);
+    if (!ROUTE_GROUP) { ROUTE_GROUP = new THREE.Group(); MARKERS.add(ROUTE_GROUP); }
+    ROUTE_GROUP.visible = true;
+    if (!window.__arrowGeo) window.__arrowGeo = new THREE.PlaneGeometry(6.5, 6.5);
+    if (!window.__arrowMat) window.__arrowMat = new THREE.MeshBasicMaterial({ map: arrowTex(), color: 0xe6ffff, transparent: true, depthWrite: false, opacity: 0.95 });
+    var need = p.length;
+    while (ROUTE_GROUP.children.length < need) {
+      var ar0 = new THREE.Mesh(window.__arrowGeo, window.__arrowMat);
+      ar0.rotation.x = -Math.PI / 2; ar0.renderOrder = 20; ar0.visible = false;
+      ROUTE_GROUP.add(ar0);
     }
-    MARKERS.add(ROUTE_GROUP);
+    for (var di = 0; di < ROUTE_GROUP.children.length; di++) ROUTE_GROUP.children[di].visible = false;
+    for (var dj = 1; dj < p.length; dj++) {
+      var nxt = p[Math.min(p.length - 1, dj + 1)];
+      var dx = cellX(nxt.i) - cellX(p[dj].i), dz = cellZ(nxt.j) - cellZ(p[dj].j);
+      var yaw = Math.atan2(dx, dz);
+      var ar = ROUTE_GROUP.children[dj - 1];
+      ar.rotation.set(-Math.PI / 2, 0, -yaw);
+      ar.position.set(cellX(p[dj].i), 0.8, cellZ(p[dj].j));
+      ar.visible = true;
+    }
   }
   function applyMapCam() {
     mapZoom = Math.max(0.5, Math.min(2.8, mapZoom));
     mapTX = Math.max(-170, Math.min(170, mapTX));
-    mapTZ = Math.max(-170, Math.min(170, mapTZ));
-    mapCam.position.set(mapTX, 460 * mapZoom, mapTZ + 370 * mapZoom);
+    mapTZ = Math.max(-270, Math.min(270, mapTZ));
+    mapCam.position.set(mapTX, 600 * mapZoom, mapTZ + 480 * mapZoom);
     mapCam.lookAt(mapTX, 0, mapTZ);
+  }
+
+  function fadeFlash() {
+    var f = document.getElementById('fade');
+    if (!f) return;
+    f.classList.add('on');
+    setTimeout(function () { f.classList.remove('on'); }, 170);
+  }
+  function showMsg(text, t) {
+    if (!elMsg) return;
+    elMsg.textContent = text; elMsg.classList.add('show'); msgT = t || 2;
+  }
+  function enterTunnel(t, side) {
+    tunnelState = { t: t, side: side };
+    if (t.horiz) {
+      pos.x = side === 'A' ? t.corrStart + 2 : t.corrEnd - 2; pos.z = t.side;
+      yaw = side === 'A' ? -Math.PI / 2 : Math.PI / 2;
+    } else {
+      pos.z = side === 'A' ? t.corrStart + 2 : t.corrEnd - 2; pos.x = t.side;
+      yaw = side === 'A' ? Math.PI : 0;
+    }
+    turnVel = 0; fadeFlash(); showMsg('СПУСК В ТОННЕЛЬ', 1.8);
+  }
+  function exitTunnel() {
+    var t = tunnelState.t, side = tunnelState.side;
+    if (t.horiz) {
+      if (side === 'A') { pos.x = t.hatchB.x + 4.5; pos.z = t.side; yaw = -Math.PI / 2; }
+      else { pos.x = t.hatchA.x - 4.5; pos.z = t.side; yaw = Math.PI / 2; }
+    } else {
+      if (side === 'A') { pos.z = t.hatchB.z + 4.5; pos.x = t.side; yaw = Math.PI; }
+      else { pos.z = t.hatchA.z - 4.5; pos.x = t.side; yaw = 0; }
+    }
+    tunnelState = null; tunnelCool = 2.2; turnVel = 0; fadeFlash(); showMsg('СНОВА НА УЛИЦЕ', 1.4);
   }
 
   // ——— ходьба ———
@@ -1010,17 +1238,43 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     return true;
   }
   function update(dt) {
+    if (tunnelCool > 0) tunnelCool -= dt;
+    var tgt = (keys.l ? 1 : 0) - (keys.r ? 1 : 0);
+    turnVel += (tgt * TURN - turnVel) * Math.min(1, dt * 7);
+    if (!tgt && Math.abs(turnVel) < 0.004) turnVel = 0;
+    yaw += turnVel * dt;
     var fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     var mv = (keys.f ? 1 : 0) - (keys.b ? 1 : 0);
-    if (mv !== 0) {
-      var sp = mv > 0 ? SPEED : BACK;
-      var nx = pos.x + fx * sp * dt * mv, nz = pos.z + fz * sp * dt * mv;
-      if (walkable(nx, pos.z)) pos.x = nx;
-      if (walkable(pos.x, nz)) pos.z = nz;
-      tMove += dt;
+    if (tunnelState) {
+      var tn = tunnelState.t;
+      if (mv !== 0) {
+        var sp1 = mv > 0 ? SPEED * 0.75 : BACK * 0.75;
+        var tx1 = pos.x + fx * sp1 * dt * mv, tz1 = pos.z + fz * sp1 * dt * mv;
+        if (tn.horiz) { tx1 = clamp(tx1, tn.corrStart + 0.9, tn.corrEnd - 0.9); tz1 = clamp(tz1, tn.side - 2.5, tn.side + 2.5); }
+        else { tz1 = clamp(tz1, tn.corrStart + 0.9, tn.corrEnd - 0.9); tx1 = clamp(tx1, tn.side - 2.5, tn.side + 2.5); }
+        pos.x = tx1; pos.z = tz1; tMove += dt;
+      }
+      var far = tunnelState.side === 'A' ? tn.corrEnd : tn.corrStart;
+      var along = tn.horiz ? pos.x : pos.z;
+      if (Math.abs(along - far) < 1.3) exitTunnel();
+    } else {
+      if (mv !== 0) {
+        var sp = mv > 0 ? SPEED : BACK;
+        var nx = pos.x + fx * sp * dt * mv, nz = pos.z + fz * sp * dt * mv;
+        if (walkable(nx, pos.z)) pos.x = nx;
+        if (walkable(pos.x, nz)) pos.z = nz;
+        tMove += dt;
+      }
+      if (tunnelCool <= 0) {
+        for (var th = 0; th < TUNNELS.length; th++) {
+          var tw = TUNNELS[th];
+          var da = (pos.x - tw.hatchA.x) * (pos.x - tw.hatchA.x) + (pos.z - tw.hatchA.z) * (pos.z - tw.hatchA.z);
+          var db = (pos.x - tw.hatchB.x) * (pos.x - tw.hatchB.x) + (pos.z - tw.hatchB.z) * (pos.z - tw.hatchB.z);
+          if (da < 2.8 * 2.8) { enterTunnel(tw, 'A'); break; }
+          if (db < 2.8 * 2.8) { enterTunnel(tw, 'B'); break; }
+        }
+      }
     }
-    if (keys.l) yaw += TURN * dt;
-    if (keys.r) yaw -= TURN * dt;
 
     if (keys.j && jumpT <= 0) jumpT = 0.9;
     if (keys.d && duckT <= 0) duckT = 0.75;
@@ -1028,7 +1282,8 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     var jumpK = jumpT > 0 ? Math.sin(Math.PI * (1 - jumpT / 0.9)) : 0;
     var duckK = duckT > 0 ? Math.sin(Math.PI * (1 - duckT / 0.75)) : 0;
     var bob = mv !== 0 ? Math.sin(tMove * 8.2) * 0.035 : 0;
-    var eye = EYE + bob + jumpK * 2.1 - duckK * 1.0;
+    var gY = tunnelState ? -3.2 : 0;
+    var eye = gY + EYE + bob + jumpK * 1.6 - duckK * 0.9;
     camera.position.set(pos.x, eye, pos.z);
     camera.lookAt(pos.x + fx * 22, eye + bob * 0.3 - jumpK * 0.9, pos.z + fz * 22);
 
@@ -1056,9 +1311,9 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       var c = crystals[i];
       if (c.got) continue;
       var dx = c.x - pos.x, dz = c.z - pos.z;
-      if (dx * dx + dz * dz < 2.9 * 2.9) {
+      if (dx * dx + dz * dz < 6.0 * 6.0) {
         c.got = true; collected++;
-        c.mesh.visible = false; if (c.mark) c.mark.visible = false; if (c.glow) c.glow.visible = false; if (c.beam) c.beam.visible = false;
+        c.mesh.visible = false; if (c.extras) c.extras.forEach(function (e) { e.visible = false; }); if (c.mark) c.mark.visible = false; if (c.glow) c.glow.visible = false; if (c.beam) c.beam.visible = false;
         elCry.textContent = 'КРИСТАЛЛЫ ' + collected + ' / ' + crystals.length;
       }
     }
@@ -1069,17 +1324,25 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         var sdx = pos.x - cellX(sr.i), sdz = pos.z - cellZ(sr.j);
         var sdist = Math.sqrt(sdx * sdx + sdz * sdz);
         var sod = openDirOf(sr.i, sr.j);
-        if (sdist < 3.6 && caughtT <= 0) {
-          caughtT = 2.6; msgT = 2.2;
-          if (elMsg) { elMsg.textContent = 'ПАУК БРОСИЛСЯ — НАЗАД!'; elMsg.classList.add('show'); }
-          pos.x = cellX(sr.i) + sod.dx * 11.5; pos.z = cellZ(sr.j) + sod.dz * 11.5;
-          yaw = Math.atan2(sod.dx, sod.dz); jumpT = 0; duckT = 0;
-        } else if (sdist < 8.5 && w.userData.base) {
-          w.position.x = w.userData.base.x + sdx * 0.14;
-          w.position.z = w.userData.base.z + sdz * 0.14;
+        if (w.userData.lungeT > 0) {
+          w.userData.lungeT -= dt;
+          var lk = Math.sin(Math.PI * (1 - Math.max(0, w.userData.lungeT) / 0.45));
+          w.position.x = w.userData.base.x + sdx * 0.22 * lk;
+          w.position.z = w.userData.base.z + sdz * 0.22 * lk;
+          w.position.y = -0.35 + lk * 1.1;
+          w.rotation.y = Math.atan2(sdx, sdz);
+        } else if (sdist < 6.5 && caughtT <= 0) {
+          caughtT = 2.6; msgT = 2.2; w.userData.lungeT = 0.45;
+          showMsg('ПАУК БРОСИЛСЯ — НАЗАД!', 2.2);
+          pos.x = cellX(sr.i) + sod.dx * 12.5; pos.z = cellZ(sr.j) + sod.dz * 12.5;
+          yaw = Math.atan2(-sod.dx, -sod.dz); jumpT = 0; duckT = 0; turnVel = 0;
+        } else if (sdist < 9.5 && w.userData.base) {
+          w.position.x = w.userData.base.x + sdx * 0.10;
+          w.position.z = w.userData.base.z + sdz * 0.10;
+          w.position.y = -0.35;
           w.rotation.y = Math.atan2(sdx, sdz);
         } else if (w.userData.base) {
-          w.position.x = w.userData.base.x; w.position.z = w.userData.base.z;
+          w.position.x = w.userData.base.x; w.position.z = w.userData.base.z; w.position.y = -0.35;
         }
       }
     }
@@ -1097,9 +1360,13 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     }
     if (!doorOpen && collected >= crystals.length) {
       var ddx = pos.x, ddz = pos.z - (cellZ(LAB.j) - ROAD / 2);
-      if (ddx * ddx + ddz * ddz < 5 * 5) { doorOpen = true; elSec.textContent = 'ДВЕРЬ ОТКРЫТА'; }
-      else elSec.textContent = 'К ДВЕРИ ЛАБОРАТОРИИ';
+      if (ddx * ddx + ddz * ddz < 7 * 7) {
+        doorOpen = true; WIN = true;
+        showMsg('ЛАБОРАТОРИЯ ОТКРЫТА — ВЫ ВОШЛИ', 7);
+        if (elSec) elSec.textContent = 'ФИНИШ';
+      } else if (elSec) elSec.textContent = 'К ДВЕРИ ЛАБОРАТОРИИ';
     }
+    if (doorOpen && DOOR) DOOR.position.y = Math.min(9, DOOR.position.y + dt * 2.4);
   }
 
   // ——— отрисовка ———
@@ -1153,20 +1420,11 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   // ——— сборка ———
   function start() {
     makeMaze();
-    if (deg(START.i, START.j) <= 1) {
-      if (START.i < N - 1) openE[START.i][START.j] = true;
-      else if (START.j < N - 1) openN[START.i][START.j + 1] = true;
-      else if (START.i > 0) openE[START.i - 1][START.j] = true;
-      else if (START.j > 0) openN[START.i][START.j] = true;
-    }
-    var path = bfs();
-    PATH = path.map(function (p) { return { i: p.i, j: p.j }; });
-    if (path.length < 2) { note.textContent = 'Лабиринт не связался'; return; }
-    rooms = chooseRooms();
-    SPIDER_ROOMS = chooseSpiderRooms(rooms);
+    if (!PATH.length) { note.textContent = 'Лабиринт не связался'; return; }
     SPIDERS = SPIDER_ROOMS;
+    planTunnels();
     pos.x = cellX(START.i); pos.z = cellZ(START.j);
-    var p1 = path[1];
+    var p1 = PATH.length > 1 ? PATH[1] : PATH[0];
     yaw = Math.atan2(-(p1.i - START.i), -(p1.j - START.j));
 
     renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
@@ -1190,7 +1448,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     caps.renderOrder = 999;
     camera.add(caps);
     mapCam = new THREE.PerspectiveCamera(42, 1, 1, 2200);
-    mapCam.position.set(0, 460, 370);
+    mapCam.position.set(0, 600, 480);
     mapCam.up.set(0, 0, -1);
     mapCam.lookAt(0, 0, 0);
     pipCam = new THREE.PerspectiveCamera(44, 1, 1, 1200);
@@ -1372,7 +1630,9 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       yaw = Math.atan2(od.dx, od.dz);
       return { i: r.i, j: r.j, od: od };
     },
-    state: function () { return { x: pos.x, z: pos.z, yaw: yaw, view: VIEW, split: SPLIT, rooms: rooms.length, collected: collected, path: bfs().length, route: bfs().map(function (p) { return [p.i, p.j]; }), crystals: crystals.map(function (c) { return [c.i, c.j]; }) }; }
+    cryinfo: function () { var c = crystals[0]; var wp = new THREE.Vector3(); if (c && c.mesh) c.mesh.getWorldPosition(wp); return { vis: c && c.mesh ? c.mesh.visible : null, got: c && c.got, x: c && c.x, z: c && c.z, wp: [wp.x, wp.y, wp.z], cam: [camera.position.x, camera.position.y, camera.position.z], yaw: yaw }; },
+    give: function () { for (var gi = 0; gi < crystals.length; gi++) { var gc = crystals[gi]; if (gc.got) continue; gc.got = true; collected++; gc.mesh.visible = false; if (gc.extras) gc.extras.forEach(function (e) { e.visible = false; }); if (gc.mark) gc.mark.visible = false; if (gc.glow) gc.glow.visible = false; if (gc.beam) gc.beam.visible = false; } elCry.textContent = 'КРИСТАЛЛЫ ' + collected + ' / ' + crystals.length; return collected; },
+    state: function () { return { x: pos.x, z: pos.z, yaw: yaw, view: VIEW, tunnel: tunnelState ? tunnelState.side : null, rooms: rooms.length, collected: collected, total: crystals.length, path: PATH.length, route: PATH.map(function (p) { return [p.i, p.j]; }), crystals: crystals.map(function (c) { return [Math.round(c.x), Math.round(c.z), c.got ? 1 : 0]; }) }; }
   };
 
   loadAll(function () { try { start(); } catch (e) { note.textContent = 'Сбой: ' + e.message; if (window.console) console.error(e); } });
