@@ -197,10 +197,13 @@
       var ev = document.createElement('canvas'); ev.width = cw; ev.height = ch;
       var ge = ev.getContext('2d'); ge.fillStyle = '#000'; ge.fillRect(0, 0, cw, ch);
       g.fillStyle = pal[v]; g.fillRect(0, 0, cw, ch);
-      var wallImg = TEX.f0 && TEX.f0.image;
+      var wallSrc = [TEX.f0, TEX.f1, TEX.f2][v % 3];
+      var wallImg = wallSrc && wallSrc.image;
       if (wallImg) {
-        g.globalAlpha = 0.5;
-        try { g.drawImage(wallImg, 12, 12, 56, 56, 0, 0, cw, ch); } catch (e) {}
+        var crops = [[8, 8, 60, 60], [70, 20, 60, 60], [40, 60, 60, 60]];
+        var cr = crops[v % 3];
+        g.globalAlpha = 0.6;
+        try { g.drawImage(wallImg, cr[0], cr[1], cr[2], cr[3], 0, 0, cw, ch); } catch (e) {}
         g.globalAlpha = 1;
       }
       for (var n1 = 0; n1 < 220; n1++) {
@@ -256,11 +259,15 @@
           g.fillRect(wx + ww / 2 - 1, wy + 3, 2, wh - 6);
           g.fillRect(wx + 3, wy + wh / 2 - 1, ww - 6, 2);
           g.fillStyle = '#46525a'; g.fillRect(wx - 4, wy + wh + 2, ww + 8, 4);
-          if (Math.random() < 0.32) {
+          if (Math.random() < 0.42) {
             g.fillStyle = '#161e21'; g.fillRect(wx - 5, wy + wh + 6, ww + 10, 7);
             g.fillStyle = 'rgba(6,14,16,.85)'; g.fillRect(wx - 3, wy + wh - 13, ww + 6, 17);
             g.fillStyle = '#2b3437';
             for (var bb = 0; bb <= 4; bb++) g.fillRect(wx - 1 + bb * (ww - 2) / 4, wy + wh - 13, 2, 17);
+          }
+          if (Math.random() < 0.12) {
+            g.fillStyle = '#4a5458';
+            g.fillRect(wx + ww * 0.1, wy + wh + 10, ww * 0.32, wh * 0.18);
           }
         }
       }
@@ -402,6 +409,49 @@
     return new THREE.CanvasTexture(cv);
   }
 
+
+  function crystalSwirl() {
+    var s = 256, cv = document.createElement('canvas'); cv.width = cv.height = s;
+    var g = cv.getContext('2d'); g.fillStyle = '#02080a'; g.fillRect(0, 0, s, s);
+    for (var i = 0; i < 9; i++) {
+      g.strokeStyle = 'rgba(' + (60 + Math.floor(Math.random() * 80)) + ',255,245,' + (0.25 + Math.random() * 0.4).toFixed(2) + ')';
+      g.lineWidth = 1 + Math.random() * 4;
+      g.beginPath();
+      var x0 = 40 + Math.random() * 176, y0 = 20 + Math.random() * 210;
+      g.moveTo(x0, y0);
+      g.bezierCurveTo(x0 + (Math.random() - 0.5) * 120, y0 + 50, x0 + (Math.random() - 0.5) * 120, y0 + 110, x0 + (Math.random() - 0.5) * 80, y0 + 160);
+      g.stroke();
+    }
+    var rg = g.createRadialGradient(128, 128, 8, 128, 128, 120);
+    rg.addColorStop(0, 'rgba(120,255,245,.85)'); rg.addColorStop(0.5, 'rgba(40,220,205,.35)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, s, s);
+    return new THREE.CanvasTexture(cv);
+  }
+  var CRYSTAL_ANIM = [];
+  function crystalUnit(x, y, z, sc, withLight) {
+    var g = new THREE.Group(); g.position.set(x, y, z);
+    var outer = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62 * sc, 0),
+      new THREE.MeshPhongMaterial({ color: 0xa8dcdc, specular: 0xffffff, shininess: 110, transparent: true, opacity: 0.42, flatShading: true, depthWrite: false }));
+    outer.scale.set(1, 2.6, 0.9); g.add(outer);
+    var inner = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42 * sc, 0),
+      new THREE.MeshBasicMaterial({ map: crystalSwirl(), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
+    inner.scale.set(0.95, 2.5, 0.75); inner.renderOrder = 3; g.add(inner);
+    var shardM = new THREE.MeshPhongMaterial({ color: 0x9fe4e0, specular: 0xffffff, shininess: 90, transparent: true, opacity: 0.7, flatShading: true });
+    for (var i = 0; i < 4; i++) {
+      var sh = new THREE.Mesh(new THREE.TetrahedronGeometry((0.14 + Math.random() * 0.12) * sc, 0), shardM);
+      var a = Math.random() * 6.28, r = (0.85 + Math.random() * 0.4) * sc;
+      sh.position.set(Math.cos(a) * r, (-0.2 + Math.random() * 1.9) * sc, Math.sin(a) * r);
+      sh.rotation.set(Math.random(), Math.random(), Math.random()); g.add(sh);
+    }
+    var gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x4fe8dc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 }));
+    gl.scale.set(4.6 * sc, 4.6 * sc, 1); gl.renderOrder = 2; g.add(gl);
+    if (withLight) {
+      var li = new THREE.PointLight(0x4fe8dc, 0.85, 14); li.position.set(0, 0.4, 0); g.add(li);
+    }
+    WORLD.add(g);
+    CRYSTAL_ANIM.push({ g: g, y: y, seed: Math.random() * 6.28 });
+    return g;
+  }
   // ——— геометрия ———
   function addRect(x, z, hx, hz) { rects.push({ x: x, z: z, hx: hx, hz: hz }); }
 
@@ -607,13 +657,11 @@
       var cap = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 3.1), stoneTop);
       cap.position.set(x, 0.79, z); WORLD.add(cap);
       addRect(x, z, 1.2, 1.7);
+      crystalUnit(x, 2.45, z, 1.0, true);
       for (var ci = 0; ci < 2; ci++) {
-        var cx2 = x + cpx * (ci ? -1.05 : 1.05);
-        var cz2 = z + cpz * (ci ? -1.05 : 1.05);
-        var cg = new THREE.Group(); cg.position.set(cx2, 2.25, cz2); WORLD.add(cg);
-        var shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0),
-          new THREE.MeshPhongMaterial({ color: 0x0e7f77, emissive: 0x064a46, emissiveIntensity: 0.7, shininess: 50, specular: 0x5fe8dd, transparent: true, opacity: 0.9 }));
-        shard.scale.set(1, 2.3, 1); cg.add(shard);
+        var cx2 = x + cpx * (ci ? -1.35 : 1.35);
+        var cz2 = z + cpz * (ci ? -1.35 : 1.35);
+        var cg = crystalUnit(cx2, 2.05, cz2, 0.62, false);
         crystals.push({ x: cx2, z: cz2, mesh: cg, got: false, i: r.i, j: r.j });
       }
     }
@@ -809,10 +857,15 @@
             if (Array.isArray(m)) return;
             m.metalness = 0; if ('metalnessMap' in m) m.metalnessMap = null;
             m.roughness = 1;
-            m.color = new THREE.Color(0x8f9b9d);
-            m.emissive = new THREE.Color(0x0c2a2c);
-            m.emissiveIntensity = 0.35;
-            if (m.map) { try { m.map.encoding = THREE.sRGBEncoding; } catch (e) {} }
+            m.color = new THREE.Color(0xb7bcbe);
+            m.emissive = new THREE.Color(0x0a0e10);
+            m.emissiveIntensity = 0.12;
+            m.metalness = 0.25;
+            m.roughness = 0.55;
+            if (m.map) {
+              try { m.map.encoding = THREE.sRGBEncoding; } catch (e) {}
+              try { m.map.anisotropy = 8; m.map.minFilter = THREE.LinearFilter; } catch (e) {}
+            }
             m.needsUpdate = true;
           });
           root.updateMatrixWorld(true);
@@ -828,7 +881,7 @@
           WORLD.add(wrap);
           window.__spiders3d.push(wrap);
           window.__spiderStatus = 'ok';
-          var sl = new THREE.PointLight(0x9ff4ec, 0.5, 16); sl.position.set(cellX(r.i), 4.5, cellZ(r.j)); WORLD.add(sl);
+          var sl = new THREE.PointLight(0xdfe8ea, 0.55, 16); sl.position.set(cellX(r.i), 4.5, cellZ(r.j)); WORLD.add(sl);
           var shadow = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5),
             new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false, opacity: 0.5 }));
           shadow.rotation.x = -Math.PI / 2; shadow.position.set(cellX(r.i), 0.16, cellZ(r.j)); WORLD.add(shadow);
@@ -953,7 +1006,7 @@
     var p1 = path[1];
     yaw = Math.atan2(-(p1.i - START.i), -(p1.j - START.j));
 
-    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     try { renderer.outputEncoding = THREE.sRGBEncoding; } catch (e) {}
@@ -996,10 +1049,16 @@
   }
 
   function tick() {
+    var tAnim = performance.now() / 1000;
     FRAMES++;
     requestAnimationFrame(tick);
     var dt = Math.min(0.05, clock.getDelta());
     update(dt);
+    for (var ca = 0; ca < CRYSTAL_ANIM.length; ca++) {
+      var ce = CRYSTAL_ANIM[ca];
+      ce.g.rotation.y = tAnim * 0.25 + ce.seed;
+      ce.g.position.y = ce.y + Math.sin(tAnim * 1.3 + ce.seed) * 0.12;
+    }
     render();
   }
 

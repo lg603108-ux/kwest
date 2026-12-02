@@ -48,7 +48,6 @@ root.innerHTML=
 '<div class="t2-bottom" id="t2-bottom" hidden>'+
 '<div class="t2-hint" id="t2-hint"></div>'+
 '<div class="t2-tip" id="t2-tip" hidden></div>'+
-'<button class="t2-btn t2-replay" id="t2-replay" type="button" hidden>▶ Посмотреть ролик ещё раз</button>'+
 '<div class="t2-cells" id="t2-cells"></div>'+
 '<div class="t2-buttons" id="t2-buttons" hidden>'+
 '<button class="t2-btn" id="t2-remove" type="button">Убрать выбранную</button>'+
@@ -64,16 +63,19 @@ video=root.querySelector('.t2-video');
 // кнопки ролик уже загружен, поэтому запуск мгновенный.
 try{if(window.__stopQuestAudio)window.__stopQuestAudio();}catch(e){}
 try{video.preload='auto';lastSrc=mediaSrc('intro',0);video.src=lastSrc;video.muted=true;video.play().catch(function(){});}catch(e){}
-els={left:root.querySelector('#t2-left'),right:root.querySelector('#t2-right'),broken:root.querySelector('#t2-broken'),status:root.querySelector('#t2-status'),sound:root.querySelector('#t2-sound'),bottom:root.querySelector('#t2-bottom'),hint:root.querySelector('#t2-hint'),tip:root.querySelector('#t2-tip'),cells:root.querySelector('#t2-cells'),buttons:root.querySelector('#t2-buttons'),remove:root.querySelector('#t2-remove'),repeat:root.querySelector('#t2-repeat'),replay:root.querySelector('#t2-replay'),check:root.querySelector('#t2-check'),nextwrap:root.querySelector('#t2-nextwrap'),continueBtn:root.querySelector('#t2-continue'),playernote:root.querySelector('#t2-playernote'),donenote:root.querySelector('#t2-donenote'),start:root.querySelector('#t2-start'),startBtn:root.querySelector('#t2-start-btn'),waitnote:root.querySelector('#t2-waitnote')};
+els={left:root.querySelector('#t2-left'),right:root.querySelector('#t2-right'),broken:root.querySelector('#t2-broken'),status:root.querySelector('#t2-status'),sound:root.querySelector('#t2-sound'),bottom:root.querySelector('#t2-bottom'),hint:root.querySelector('#t2-hint'),tip:root.querySelector('#t2-tip'),cells:root.querySelector('#t2-cells'),buttons:root.querySelector('#t2-buttons'),remove:root.querySelector('#t2-remove'),repeat:root.querySelector('#t2-repeat'),check:root.querySelector('#t2-check'),nextwrap:root.querySelector('#t2-nextwrap'),continueBtn:root.querySelector('#t2-continue'),playernote:root.querySelector('#t2-playernote'),donenote:root.querySelector('#t2-donenote'),start:root.querySelector('#t2-start'),startBtn:root.querySelector('#t2-start-btn'),waitnote:root.querySelector('#t2-waitnote')};
 LEFT.forEach(function(it){els.left.appendChild(makeRow(it));});
 RIGHT.forEach(function(it){els.right.appendChild(makeRow(it));});
 els.cells.addEventListener('click',function(e){const c=e.target.closest('.t2-cell');if(c)onCell(+c.dataset.i);});
 els.remove.addEventListener('click',onRemove);
 // Повторный просмотр НЕ стирает набранные цифры и не сбрасывает подсказки:
 // капитан может пересмотреть ролик, не начиная набор заново.
-els.repeat.addEventListener('click',function(){if(cap()){clearTimeout(digTimer);put({stage:'sequence',startsAt:Date.now()+1500,digits:S.digits.join(',')});}});
-// Игрок может пересмотреть ролик с кристаллами в любой момент этапа ввода цифр.
-els.replay.addEventListener('click',function(){if(cap()||!active)return;playerSeqLock=true;startMedia('sequence',0,'sequence');});
+els.repeat.addEventListener('click',function(){
+if(cap()){clearTimeout(digTimer);put({stage:'sequence',startsAt:Date.now()+1500,digits:S.digits.join(',')});return;}
+if(!active)return;
+// Игрок смотрит ролик только у себя: комната и набор цифр не меняются.
+playerSeqLock=true;startMedia('sequence',0,'sequence');
+});
 els.check.addEventListener('click',onCheck);
 els.sound.addEventListener('click',toggleSound);
 els.continueBtn.addEventListener('click',function(){els.continueBtn.hidden=true;els.donenote.hidden=false;});
@@ -81,7 +83,7 @@ els.continueBtn.addEventListener('click',function(){els.continueBtn.hidden=true;
 video.addEventListener('playing',function(){clearTimeout(stallTimer);status('');});
 // Игрок не вводит цифры: при нажатии на кнопку задания показываем подсказку.
 function notCaptainHint(){var t=document.getElementById('toast');if(!t)return;t.textContent='Код вводит капитан';t.style.display='block';clearTimeout(window.__t2hint);window.__t2hint=setTimeout(function(){t.style.display='none';},2200);}
-if(root)root.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('button'):null;if(!b)return;if(b.id==='t2-start-btn'||b.id==='t2-sound'||b.id==='t2-replay')return;if(!cap())notCaptainHint();},true);
+if(root)root.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('button'):null;if(!b)return;if(b.id==='t2-start-btn'||b.id==='t2-sound'||b.id==='t2-repeat')return;if(!cap())notCaptainHint();},true);
 els.startBtn.addEventListener('click',function(){
 if(!cap())return;
 S.soundOn=true;video.muted=false;els.sound.textContent='♪';
@@ -144,7 +146,6 @@ if(!cap()&&stage==='sequence'&&introStarted&&lastSrc===mediaSrc('intro',0)&&vide
 // Если ролик завис и сам не доиграет, не держим игрока вечно на вступлении.
 setTimeout(function(){if(pendingSeq&&(!video||video.paused||video.readyState<2)){pendingSeq=false;applyStage('sequence',Date.now());}},8000);
 return;}
-if(els.replay)els.replay.hidden=true;
 // Полоса «испорченного видео» существует только на экране капитана и только на ролике с фигурами.
 if(els.broken)els.broken.hidden=true;
 if(video)video.classList.remove('broken');
@@ -179,8 +180,8 @@ else if(stage==='sequence'){els.start.hidden=true;els.left.hidden=false;els.righ
 // а цифры капитану подсказывают игроки, которые смотрят ролик нормально.
 if(cap()){if(els.broken)els.broken.hidden=false;video.classList.add('broken');}}
 else if(stage==='swap'){els.start.hidden=true;els.left.hidden=false;els.right.hidden=false;els.bottom.hidden=false;els.bottom.classList.remove('compact');els.nextwrap.hidden=true;if(cap())video.pause();else if(lastSrc===mediaSrc('intro',0))video.pause();status('');
-if(cap()){els.buttons.hidden=false;els.hint.style.display='';updateDigitsHint();els.cells.style.pointerEvents='auto';els.left.style.pointerEvents='auto';els.right.style.pointerEvents='auto';}
-else{els.buttons.hidden=true;els.hint.style.display='';hint(HINT_PLAYER);if(els.replay)els.replay.hidden=false;els.cells.style.pointerEvents='none';els.left.style.pointerEvents='none';els.right.style.pointerEvents='none';}
+if(cap()){els.buttons.hidden=false;els.remove.hidden=false;els.check.hidden=false;els.repeat.hidden=false;els.repeat.textContent='Повторить видео';els.hint.style.display='';updateDigitsHint();els.cells.style.pointerEvents='auto';els.left.style.pointerEvents='auto';els.right.style.pointerEvents='auto';}
+else{els.buttons.hidden=false;els.remove.hidden=true;els.check.hidden=true;els.repeat.hidden=false;els.repeat.textContent='▶ Посмотреть ролик ещё раз';els.hint.style.display='';hint(HINT_PLAYER);els.cells.style.pointerEvents='none';els.left.style.pointerEvents='none';els.right.style.pointerEvents='none';}
 renderCells();}
 else if(stage==='reveal'){els.start.hidden=true;els.left.hidden=true;els.right.hidden=true;els.bottom.hidden=true;els.nextwrap.hidden=true;schedulePlay('reveal',at,'reveal');}
 else if(stage==='done'){els.start.hidden=true;els.left.hidden=true;els.right.hidden=true;els.bottom.hidden=true;els.nextwrap.hidden=false;status('');}
