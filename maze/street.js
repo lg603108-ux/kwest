@@ -70,10 +70,10 @@
         var wx = ox + cell * 0.22, wy = oy + cell * 0.19;
         var ww = cell * 0.56, wh = cell * 0.54;
         var roll = Math.random();
-        var brick = roll < 0.13;
-        var part = !brick && roll < 0.20;
-        var anom = !brick && !part && roll > 0.955;
-        var lit = !brick && !part && !anom && roll > 0.76;
+        var brick = roll < 0.12;
+        var part = !brick && roll < 0.18;
+        var anom = !brick && !part && roll > 0.94;
+        var lit = !brick && !part && !anom && roll > 0.5;
         if (anom) {
           var halo = g.createRadialGradient(wx + ww / 2, wy + wh / 2, ww * 0.2, wx + ww / 2, wy + wh / 2, ww * 1.5);
           halo.addColorStop(0, 'rgba(55,235,220,0.32)');
@@ -81,7 +81,7 @@
           g.fillStyle = halo; g.fillRect(wx - ww, wy - wh, ww * 3, wh * 3);
         }
         g.fillStyle = '#141b1e'; g.fillRect(wx - 3, wy - 3, ww + 6, wh + 6);
-        g.fillStyle = '#46545a'; g.fillRect(wx, wy, ww, wh);
+        g.fillStyle = '#3f4c51'; g.fillRect(wx, wy, ww, wh);
         if (brick || part) {
           var fill = brick ? wh - 6 : (wh - 6) * 0.62;
           g.fillStyle = '#3a4449'; g.fillRect(wx + 3, wy + 3 + (wh - 6 - fill), ww - 6, fill);
@@ -104,15 +104,15 @@
             ge.beginPath(); ge.moveTo(cx, wy + 4); ge.lineTo(cx + 2, wy + 11); ge.lineTo(cx - 1, wy + 17); ge.stroke();
           }
           if (part) { g.fillStyle = '#081315'; g.fillRect(wx + 3, wy + 3, ww - 6, (wh - 6) * 0.38); }
-          g.fillStyle = '#4e5b60'; g.fillRect(wx - 4, wy + wh + 2, ww + 8, 4);
+          g.fillStyle = '#46525a'; g.fillRect(wx - 4, wy + wh + 2, ww + 8, 4);
           continue;
         }
-        g.fillStyle = anom ? '#5ffff1' : (lit ? '#27b8ab' : '#081315');
+        g.fillStyle = anom ? '#1fc8b8' : (lit ? '#0a6459' : '#0a2f2d');
         g.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
         if (lit || anom) {
-          g.fillStyle = anom ? 'rgba(235,255,252,.95)' : 'rgba(215,255,250,.85)';
+          g.fillStyle = anom ? 'rgba(200,255,250,.5)' : 'rgba(170,255,248,.2)';
           g.fillRect(wx + 3, wy + 3, ww - 6, 3);
-          ge.fillStyle = anom ? '#c8fff8' : '#8ff3e8';
+          ge.fillStyle = anom ? '#6ff5e8' : '#1fbfae';
           ge.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
           ge.fillStyle = '#ffffff'; ge.fillRect(wx + 3, wy + 3, ww - 6, 3);
           if (anom) {
@@ -122,10 +122,15 @@
             ge.fillStyle = halo2; ge.fillRect(wx - ww, wy - wh, ww * 3, wh * 3);
           }
         }
+        if (!lit && !anom) {
+          g.fillStyle = 'rgba(70,210,200,.12)'; g.fillRect(wx + 5, wy + 4, 3, wh * 0.5);
+        }
+        g.strokeStyle = 'rgba(80,230,215,.35)'; g.lineWidth = 1;
+        g.strokeRect(wx + 3.5, wy + 3.5, ww - 7, wh - 7);
         g.fillStyle = '#4b595e';
         g.fillRect(wx + ww / 2 - 1, wy + 3, 2, wh - 6);
         g.fillRect(wx + 3, wy + wh / 2 - 1, ww - 6, 2);
-        g.fillStyle = '#4e5b60'; g.fillRect(wx - 4, wy + wh + 2, ww + 8, 4);
+        g.fillStyle = '#46525a'; g.fillRect(wx - 4, wy + wh + 2, ww + 8, 4);
         if (Math.random() < 0.12) {
           g.fillStyle = '#3f4a4e';
           g.fillRect(wx + ww * 0.08, wy + wh + 9, ww * 0.3, wh * 0.2);
@@ -142,7 +147,7 @@
 
   function facadeMat(w, h) {
     var f = facadeTexture(w, h);
-    return new THREE.MeshLambertMaterial({ map: f.m, emissive: 0x3fe0d0, emissiveMap: f.e, emissiveIntensity: 0.85 });
+    return new THREE.MeshLambertMaterial({ map: f.m, emissive: 0x0f9c8e, emissiveMap: f.e, emissiveIntensity: 0.55 });
   }
 
   function faceMat(tex, w, h, tint) {
@@ -593,7 +598,7 @@
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     try { renderer.outputEncoding = THREE.sRGBEncoding; } catch (e) {}
-    try { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95; } catch (e) {}
+    try { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.78; } catch (e) {}
     var loader = new THREE.TextureLoader();
     var files = { road: '../assets/task07/road.jpg', f1: '../assets/task07/facade1.jpg', f2: '../assets/task07/facade2.jpg', f3: '../assets/task07/facade3.jpg' };
     var left = Object.keys(files).length;
