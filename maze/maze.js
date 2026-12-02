@@ -419,11 +419,11 @@
     var dplane = new THREE.Mesh(new THREE.PlaneGeometry(15, 15),
       new THREE.MeshBasicMaterial({ map: dotTex(), transparent: true, depthTest: true, depthWrite: false }));
     dplane.rotation.x = -Math.PI / 2; dplane.position.y = 0.22; dplane.renderOrder = 20; DOT.add(dplane);
-    var dbeam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 30, 6),
+    var dbeam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 18, 6),
       new THREE.MeshBasicMaterial({ color: 0x30e5dc, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
-    dbeam.position.y = 15; DOT.add(dbeam);
+    dbeam.position.y = 9; DOT.add(dbeam);
     var dtop = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), transparent: true, depthTest: true, depthWrite: false }));
-    dtop.scale.set(18, 18, 1); dtop.position.y = 30; DOT.add(dtop);
+    dtop.scale.set(11, 11, 1); dtop.position.y = 19; DOT.add(dtop);
     DOT.position.set(pos.x, 0, pos.z); MARKERS.add(DOT);
     for (var c2 = 0; c2 < crystals.length; c2++) {
       var cb = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 22, 6),
@@ -461,33 +461,61 @@
     return t;
   }
 
+
+  function mapLabel(text) {
+    var w = 768, h = 160, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    var g = cv.getContext('2d');
+    g.fillStyle = 'rgba(4,16,18,.85)';
+    g.strokeStyle = '#2fd7c9'; g.lineWidth = 4;
+    g.beginPath();
+    var r = 22;
+    g.moveTo(r, 4); g.lineTo(w - r, 4); g.quadraticCurveTo(w - 4, 4, w - 4, r);
+    g.lineTo(w - 4, h - r); g.quadraticCurveTo(w - 4, h - 4, w - r, h - 4);
+    g.lineTo(r, h - 4); g.quadraticCurveTo(4, h - 4, 4, h - r);
+    g.lineTo(4, r); g.quadraticCurveTo(4, 4, r, 4); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#c8fff8'; g.font = 'bold 74px "Segoe UI",Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, w / 2, h / 2 + 4);
+    var t = new THREE.CanvasTexture(cv);
+    return new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false }));
+  }
+
   function buildMapWorld() {
     MAPWORLD = new THREE.Group();
     var gm = new THREE.Mesh(new THREE.PlaneGeometry(372, 372), new THREE.MeshLambertMaterial({ color: 0x243034 }));
     gm.rotation.x = -Math.PI / 2; gm.position.y = -0.02; MAPWORLD.add(gm);
-    var roofM = new THREE.MeshLambertMaterial({ color: 0x0e1417 });
+    var roofM = new THREE.MeshLambertMaterial({ color: 0x10181c });
     var mtex = [TEX.f0, TEX.f1, TEX.f2];
     function lb(x, z, w, d, h, idx, flat) {
       var m = (flat !== undefined) ? new THREE.MeshLambertMaterial({ color: flat })
-        : faceMat('mw' + (idx % 3), mtex[idx % 3], Math.max(w, d), h, 0x606c70);
+        : blockMat(idx % 4, Math.max(w, d), h);
       var b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [m, m, roofM, roofM, m, m]);
       b.position.set(x, h / 2, z); MAPWORLD.add(b);
     }
     var i, j;
     for (i = 0; i < N - 1; i++) for (j = 0; j < N - 1; j++) {
-      lb(cellX(i) + PITCH / 2, cellZ(j) + PITCH / 2, BLOCK, BLOCK, 12 + ((i * 3 + j) % 3) * 3, (i * 3 + j) % 3);
+      lb(cellX(i) + PITCH / 2, cellZ(j) + PITCH / 2, BLOCK, BLOCK, 16 + ((i * 3 + j) % 3) * 4, (i * 3 + j) % 3);
     }
     for (i = 0; i < N; i++) for (j = 0; j < N; j++) {
-      if (i < N - 1 && !openE[i][j]) lb(cellX(i) + PITCH / 2, cellZ(j), PITCH - ROAD, ROAD, 12 + ((i + j) % 3) * 3, (i + j) % 3);
+      if (i < N - 1 && !openE[i][j]) lb(cellX(i) + PITCH / 2, cellZ(j), PITCH - ROAD, ROAD, 9 + ((i + j) % 3) * 2, (i + j) % 3);
       if (j < N - 1 && !openN[i][j + 1] && !(i === LAB.i && j + 1 === LAB.j)) {
-        lb(cellX(i), cellZ(j) + PITCH / 2, ROAD, PITCH - ROAD, 12 + ((i * 2 + j) % 3) * 3, (i * 2 + j) % 3);
+        lb(cellX(i), cellZ(j) + PITCH / 2, ROAD, PITCH - ROAD, 9 + ((i * 2 + j) % 3) * 2, (i * 2 + j) % 3);
       }
     }
-    lb(0, cellZ(LAB.j) - PITCH / 2, ROAD, PITCH - ROAD, 22, 0, 0x040708);
+    lb(0, cellZ(LAB.j) - PITCH / 2, ROAD, PITCH - ROAD, 26, 0, 0x0b1216);
     var dm = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.6), new THREE.MeshBasicMaterial({ color: 0x30e5dc }));
     dm.position.set(0, 1.9, cellZ(LAB.j) - ROAD / 2 + 0.02); MAPWORLD.add(dm);
+    var labTop = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.6, 40),
+      new THREE.MeshBasicMaterial({ color: 0x30e5dc, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
+    labTop.rotation.x = -Math.PI / 2; labTop.position.set(0, 26.35, cellZ(LAB.j) - PITCH / 2); MAPWORLD.add(labTop);
+    var labTag = mapLabel('ЛАБОРАТОРИЯ');
+    labTag.scale.set(62, 13, 1); labTag.position.set(0, 44, cellZ(LAB.j) - PITCH / 2); MAPWORLD.add(labTag);
+    var labGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x30e5dc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }));
+    labGlow.scale.set(26, 26, 1); labGlow.position.set(0, 27.5, cellZ(LAB.j) - PITCH / 2); MAPWORLD.add(labGlow);
+    var labPin = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 12, 6),
+      new THREE.MeshBasicMaterial({ color: 0x9ff4ec, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+    labPin.position.set(0, 32, cellZ(LAB.j) - PITCH / 2); MAPWORLD.add(labPin);
     [[-186, 0, 21, 420], [186, 0, 21, 420], [0, -186, 420, 21], [0, 186, 420, 21]].forEach(function (r) {
-      lb(r[0], r[1], r[2], r[3], 22, 0, 0x060a0b);
+      lb(r[0], r[1], r[2], r[3], 20, 0, 0x060a0b);
     });
     scene.add(MAPWORLD);
     MAPWORLD.visible = false;
