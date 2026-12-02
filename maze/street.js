@@ -9,7 +9,7 @@
   var seed = 424242;
   function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
 
-  var TEX = {}, MAT = {};
+  var TEX = {}, MAT = {}, GLOW;
   var VIEWS = [
     { p: [0, 1.75, 8], t: [0, 2.0, -40] },
     { p: [-3.2, 1.75, -28], t: [8.5, 3.2, -46] },
@@ -63,22 +63,64 @@
       var x = c * cell;
       g.beginPath(); g.moveTo(x, 0); g.lineTo(x, chh - basePx); g.stroke();
     }
-    // окна
+    // окна: часть замурована бетоном, часть светится, редкие — аномальные
     for (var fl = 0; fl < floors; fl++) {
       for (var cl = 0; cl < cols; cl++) {
         var ox = cl * cell, oy = chh - basePx - (fl + 1) * cell;
         var wx = ox + cell * 0.22, wy = oy + cell * 0.19;
         var ww = cell * 0.56, wh = cell * 0.54;
+        var roll = Math.random();
+        var brick = roll < 0.13;
+        var part = !brick && roll < 0.20;
+        var anom = !brick && !part && roll > 0.955;
+        var lit = !brick && !part && !anom && roll > 0.76;
+        if (anom) {
+          var halo = g.createRadialGradient(wx + ww / 2, wy + wh / 2, ww * 0.2, wx + ww / 2, wy + wh / 2, ww * 1.5);
+          halo.addColorStop(0, 'rgba(55,235,220,0.32)');
+          halo.addColorStop(1, 'rgba(55,235,220,0)');
+          g.fillStyle = halo; g.fillRect(wx - ww, wy - wh, ww * 3, wh * 3);
+        }
         g.fillStyle = '#141b1e'; g.fillRect(wx - 3, wy - 3, ww + 6, wh + 6);
         g.fillStyle = '#46545a'; g.fillRect(wx, wy, ww, wh);
-        var lit = Math.random() < 0.18;
-        g.fillStyle = lit ? '#2aa79c' : '#081315';
+        if (brick || part) {
+          var fill = brick ? wh - 6 : (wh - 6) * 0.62;
+          g.fillStyle = '#3a4449'; g.fillRect(wx + 3, wy + 3 + (wh - 6 - fill), ww - 6, fill);
+          for (var mot = 0; mot < 9; mot++) {
+            g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.05)';
+            g.fillRect(wx + 3 + Math.random() * (ww - 9), wy + 3 + (wh - 6 - fill) + Math.random() * fill, 2 + Math.random() * 5, 1 + Math.random() * 3);
+          }
+          g.strokeStyle = 'rgba(10,14,16,.75)'; g.lineWidth = 2;
+          g.strokeRect(wx + 3, wy + 3 + (wh - 6 - fill), ww - 6, fill);
+          g.fillStyle = '#2b343a';
+          for (var mLine = 1; mLine < 4; mLine++) {
+            var my = wy + 3 + (wh - 6 - fill) + fill * mLine / 4;
+            g.fillRect(wx + 3, my, ww - 6, 1.5);
+          }
+          if (Math.random() < 0.4) {
+            var cx = wx + ww * (0.3 + Math.random() * 0.4);
+            g.strokeStyle = 'rgba(70,240,225,.5)'; g.lineWidth = 1;
+            g.beginPath(); g.moveTo(cx, wy + 4); g.lineTo(cx + 2, wy + 11); g.lineTo(cx - 1, wy + 17); g.stroke();
+            ge.strokeStyle = 'rgba(90,245,230,.75)'; ge.lineWidth = 1;
+            ge.beginPath(); ge.moveTo(cx, wy + 4); ge.lineTo(cx + 2, wy + 11); ge.lineTo(cx - 1, wy + 17); ge.stroke();
+          }
+          if (part) { g.fillStyle = '#081315'; g.fillRect(wx + 3, wy + 3, ww - 6, (wh - 6) * 0.38); }
+          g.fillStyle = '#4e5b60'; g.fillRect(wx - 4, wy + wh + 2, ww + 8, 4);
+          continue;
+        }
+        g.fillStyle = anom ? '#5ffff1' : (lit ? '#27b8ab' : '#081315');
         g.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
-        if (lit) {
-          g.fillStyle = 'rgba(215,255,250,.85)';
+        if (lit || anom) {
+          g.fillStyle = anom ? 'rgba(235,255,252,.95)' : 'rgba(215,255,250,.85)';
           g.fillRect(wx + 3, wy + 3, ww - 6, 3);
-          ge.fillStyle = '#8ff3e8'; ge.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+          ge.fillStyle = anom ? '#c8fff8' : '#8ff3e8';
+          ge.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
           ge.fillStyle = '#ffffff'; ge.fillRect(wx + 3, wy + 3, ww - 6, 3);
+          if (anom) {
+            var halo2 = ge.createRadialGradient(wx + ww / 2, wy + wh / 2, ww * 0.2, wx + ww / 2, wy + wh / 2, ww * 1.3);
+            halo2.addColorStop(0, 'rgba(70,235,220,0.5)');
+            halo2.addColorStop(1, 'rgba(70,235,220,0)');
+            ge.fillStyle = halo2; ge.fillRect(wx - ww, wy - wh, ww * 3, wh * 3);
+          }
         }
         g.fillStyle = '#4b595e';
         g.fillRect(wx + ww / 2 - 1, wy + 3, 2, wh - 6);
@@ -90,6 +132,7 @@
         }
       }
     }
+
     var t = new THREE.CanvasTexture(cv);
     t.anisotropy = 4; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     var e = new THREE.CanvasTexture(ev);
@@ -99,7 +142,7 @@
 
   function facadeMat(w, h) {
     var f = facadeTexture(w, h);
-    return new THREE.MeshLambertMaterial({ map: f.m, emissive: 0x59d8cc, emissiveMap: f.e, emissiveIntensity: 0.7 });
+    return new THREE.MeshLambertMaterial({ map: f.m, emissive: 0x3fe0d0, emissiveMap: f.e, emissiveIntensity: 0.85 });
   }
 
   function faceMat(tex, w, h, tint) {
@@ -306,6 +349,47 @@
   }
 
 
+
+  function glowTexture() {
+    var c = document.createElement('canvas'); c.width = c.height = 128;
+    var x = c.getContext('2d');
+    var gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(150,255,244,0.95)');
+    gr.addColorStop(0.35, 'rgba(50,220,205,0.45)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  }
+
+
+  function anomalySpot(x, y, z, s) {
+    var cm = new THREE.MeshBasicMaterial({ color: 0x5ffff1 });
+    for (var i = 0; i < 5; i++) {
+      var h = (0.45 + Math.random() * 0.7) * s;
+      var c = new THREE.Mesh(new THREE.ConeGeometry((0.09 + Math.random() * 0.08) * s, h, 4), cm);
+      c.position.set(x + (Math.random() - 0.5) * 0.6 * s, y + h / 2, z + (Math.random() - 0.5) * 0.6 * s);
+      c.rotation.set((Math.random() - 0.5) * 0.6, Math.random() * 3.14, (Math.random() - 0.5) * 0.6);
+      scene.add(c);
+    }
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0x2fd7c9, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.45 }));
+    sp.scale.set(2.6 * s, 2.6 * s, 1); sp.position.set(x, y + 0.45 * s, z); scene.add(sp);
+    var l = new THREE.PointLight(0x2fd7c9, 0.7, 9 * s); l.position.set(x, y + 0.4 * s, z); scene.add(l);
+  }
+  function vein(x, y, z, h, side) {
+    var vm = new THREE.MeshBasicMaterial({ color: 0x3fe8da });
+    for (var i = 0; i < 3; i++) {
+      var seg = new THREE.Mesh(new THREE.BoxGeometry(0.028, h * 0.4, 0.02), vm);
+      seg.position.set(x + (i - 1) * 0.05 * side, y + i * h * 0.3, z + (i - 1) * 0.04);
+      seg.rotation.z = (i - 1) * 0.22;
+      scene.add(seg);
+    }
+  }
+  function tealPool(x, z, sx, sz, op) {
+    var m = new THREE.MeshBasicMaterial({ map: GLOW, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: 0x2fd7c9, opacity: op });
+    var p = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz), m);
+    p.rotation.x = -Math.PI / 2; p.position.set(x, 0.055, z); scene.add(p);
+  }
+
   function bench(x, z) {
     box(x, 0.52, z, 2.2, 0.09, 0.48, MAT.concrete);
     box(x, 0.92, z - 0.22, 2.2, 0.55, 0.07, MAT.concrete);
@@ -352,8 +436,8 @@
 
   function build() {
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x2b373e);
-    scene.fog = new THREE.FogExp2(0x2b373e, 0.013);
+    scene.background = new THREE.Color(0x1f3237);
+    scene.fog = new THREE.FogExp2(0x223a3e, 0.014);
 
     MAT.concrete = lam(0x3b464a);
     MAT.plinth = lam(0x0d1214);
@@ -373,6 +457,7 @@
     MAT.neon = new THREE.MeshBasicMaterial({ color: 0x1aa39c });
     MAT.lampHead = new THREE.MeshBasicMaterial({ color: 0xd8fbf6 });
     MAT.warmHead = new THREE.MeshBasicMaterial({ color: 0xffd9a0 });
+    GLOW = glowTexture();
     MAT.warm = new THREE.MeshBasicMaterial({ color: 0xffc08a });
     MAT.walk = phong(0x2a3438, walkTexture(), 6, 0x1d282c);
     MAT.glowMap = glowTexture();
@@ -421,6 +506,22 @@
     for (var i = 0; i < 8; i++) box(6.85, 0.8, -20 - i * 2.1, 0.06, 1.3, 0.06, MAT.metal);
     box(6.85, 1.32, -27.3, 0.05, 0.05, 15.2, MAT.metal);
     box(6.85, 0.82, -27.3, 0.05, 0.05, 15.2, MAT.metal);
+
+    anomalySpot(10.24, 1.7, -13, 1.35);
+    anomalySpot(-10.24, 1.4, -41, 1.1);
+    anomalySpot(5.4, 0.15, -55, 1.25);
+    anomalySpot(7.2, 0.15, -22, 1.05);
+    anomalySpot(-10.2, 1.2, -33, 1.15);
+    vein(10.44, 0.9, -13.4, 2.6, 1);
+    vein(-10.44, 0.8, -41.4, 2.2, -1);
+    tealPool(9.0, -13, 5.5, 6.5, 0.45);
+    tealPool(-9.0, -41, 4.5, 5.5, 0.4);
+    tealPool(5.4, -55, 6.0, 7.0, 0.48);
+    tealPool(7.2, -22, 4.5, 5.0, 0.4);
+    tealPool(-9.6, -33, 3.5, 4.5, 0.32);
+    tealPool(0, -30, 8, 10, 0.14);
+    var farGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0x2fd7c9, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.22 }));
+    farGlow.scale.set(26, 10, 1); farGlow.position.set(0, 4, -70); scene.add(farGlow);
 
     
 
