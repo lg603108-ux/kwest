@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Улица — проба</title>
+<style>
+html,body{margin:0;height:100%;background:#0b1215;overflow:hidden;font-family:"Segoe UI",Arial,sans-serif;color:#eaf6f6}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#bar{position:fixed;left:14px;top:12px;display:flex;gap:8px;z-index:3}
+#bar button{border:1px solid rgba(190,245,245,.35);background:rgba(12,28,33,.88);color:#dff7f4;
+  border-radius:10px;padding:9px 13px;font:600 12px/1 "Segoe UI",Arial,sans-serif;letter-spacing:.05em}
+#bar button.on{background:#25c8bd;color:#001718;border-color:#30e5dc}
+#note{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(6,14,17,.94);
+  border:1px solid rgba(190,245,245,.3);border-radius:12px;padding:14px 20px;font-size:14px;color:#cfeceb;z-index:4}
+#note.hide{display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bar">
+  <button data-v="0">1 · УЛИЦА</button>
+  <button data-v="1">2 · МАГАЗИН</button>
+  <button data-v="2">3 · УГОЛ</button>
+  <button data-v="3">4 · ФАСАД</button>
+</div>
+<div id="note">Строим улицу…</div>
+<script src="../vendor/three.min.js"></script>
+<script src="street.js"></script>
+</body>
+</html>

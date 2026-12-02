@@ -1,0 +1,441 @@
+/* УЛИЦА — проба качества. Отдельная страница, к квесту не подключена. */
+(function () {
+  'use strict';
+  window.onerror = function (m, src, line) { var n = document.getElementById('note'); if (n) { n.classList.remove('hide'); n.textContent = 'Сбой: ' + m + ' строка ' + line; } };
+  var canvas = document.getElementById('c');
+  var note = document.getElementById('note');
+  var bar = document.getElementById('bar');
+  var renderer, scene, camera, clock;
+  var seed = 424242;
+  function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+
+  var TEX = {}, MAT = {};
+  var VIEWS = [
+    { p: [0, 1.75, 8], t: [0, 2.0, -40] },
+    { p: [-3.2, 1.75, -28], t: [8.5, 3.2, -46] },
+    { p: [-2, 1.75, -66], t: [-30, 2.2, -68] },
+    { p: [3.5, 1.75, -44], t: [10.5, 10.0, -47] }
+  ];
+
+  function tex(path, rep) {
+    var t = new THREE.TextureLoader().load(path, function (x) { try { x.encoding = THREE.sRGBEncoding; } catch (e) {} });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (rep) t.repeat.set(rep[0], rep[1]);
+    t.anisotropy = 8;
+    return t;
+  }
+  function lam(color, map) { return new THREE.MeshLambertMaterial({ color: color, map: map || null }); }
+  function phong(color, map, sh, sp) { return new THREE.MeshPhongMaterial({ color: color, map: map || null, shininess: sh || 20, specular: sp || 0x444444 }); }
+
+  function faceMat(tex, w, h, tint) {
+    var key = 'f_' + tex.uuid + '_' + Math.round(w) + '_' + Math.round(h);
+    if (MAT[key]) return MAT[key];
+    var t = tex.clone(); t.needsUpdate = true;
+    var m = new THREE.MeshLambertMaterial({ map: t, color: tint || 0xa8b1b4, emissive: 0x0d2a29, emissiveMap: t, emissiveIntensity: 0.9 });
+    MAT[key] = m;
+    m.userData = { tex: t, w: w, h: h };
+    return m;
+  }
+  function applyFaceUV(m) {
+    var u = m.userData, t = u.tex;
+    var iw = (t.image && t.image.width) || 232, ih = (t.image && t.image.height) || 512; if (!t.image) return;
+    var tileW = 5.6, tileH = tileW * ih / iw;
+    var cols = Math.max(1, Math.round(u.w / tileW));
+    var rows = Math.max(1, Math.round(u.h / tileH));
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(cols, rows);
+    t.anisotropy = 8;
+    try { t.encoding = THREE.sRGBEncoding; } catch (e) {}
+    t.needsUpdate = true;
+  }
+
+  function box(x, y, z, sx, sy, sz, m, ry) {
+    var b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m);
+    b.position.set(x, y, z);
+    if (ry) b.rotation.y = ry;
+    scene.add(b);
+    return b;
+  }
+  function plane(x, y, z, sx, sy, m, ry) {
+    var p = new THREE.Mesh(new THREE.PlaneGeometry(sx, sy), m);
+    p.position.set(x, y, z);
+    if (ry !== undefined) p.rotation.y = ry;
+    scene.add(p);
+    return p;
+  }
+  function cyl(x, y, z, r, h, m) {
+    var c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 8), m);
+    c.position.set(x, y, z); scene.add(c); return c;
+  }
+
+  var WALK_TEX = null;
+  function walkTexture() {
+    var s = 256, cv = document.createElement('canvas'); cv.width = cv.height = s;
+    var g = cv.getContext('2d');
+    g.fillStyle = '#5c696d'; g.fillRect(0, 0, s, s);
+    for (var y = 0; y < s; y += 32) for (var x = 0; x < s; x += 32) {
+      var v = 78 + Math.floor(Math.random() * 22);
+      g.fillStyle = 'rgb(' + v + ',' + (v + 7) + ',' + (v + 9) + ')';
+      g.fillRect(x + 1, y + 1, 30, 30);
+      g.fillStyle = 'rgba(20,30,34,.30)'; g.fillRect(x, y, 32, 2); g.fillRect(x, y, 2, 32);
+    }
+    var t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(18, 18); try { t.encoding = THREE.sRGBEncoding; } catch (e) {}
+    return t;
+  }
+  function signTexture(text) {
+    var w = 512, h = 128, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    var g = cv.getContext('2d');
+    g.fillStyle = '#0a1a1c'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(48,229,220,.55)'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12);
+    g.fillStyle = '#6ff7ec'; g.font = '700 64px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, w / 2, h / 2 + 4);
+    var t = new THREE.CanvasTexture(cv); try { t.encoding = THREE.sRGBEncoding; } catch (e) {}
+    return t;
+  }
+  function glowTexture() {
+    var s = 128, cv = document.createElement('canvas'); cv.width = cv.height = s;
+    var g = cv.getContext('2d'), rg = g.createRadialGradient(s / 2, s / 2, 2, s / 2, s / 2, s / 2);
+    rg.addColorStop(0, 'rgba(220,255,250,.95)'); rg.addColorStop(.3, 'rgba(80,235,225,.45)');
+    rg.addColorStop(1, 'rgba(20,120,120,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, s, s);
+    return new THREE.CanvasTexture(cv);
+  }
+
+  // ——— дом ———
+  function building(sideX, facing, zc, w, h, d, tex, tint) {
+    var bodyX = sideX - facing * d / 2;
+    var sideM = faceMat(tex, d, h, tint);
+    var body = new THREE.Mesh(new THREE.BoxGeometry(d, h, w), [MAT.concrete, MAT.concrete, MAT.roof, MAT.concrete, sideM, sideM]);
+    body.position.set(bodyX, h / 2, zc); scene.add(body);
+    // фасад
+    var m = faceMat(tex, w, h - 4, tint);
+    var ry = facing > 0 ? Math.PI / 2 : -Math.PI / 2;
+    var f = plane(sideX + facing * 0.03, 4 + (h - 4) / 2, zc, w, h - 4, m, ry);
+    // цоколь с витринами: стеклянная лента, рамы, козырёк, неон
+    box(sideX + facing * 0.18, 2.0, zc, 0.36, 4.0, w, MAT.plinth);
+    var gw = w - 3.2;
+    var gz = zc + 0.7;
+    plane(sideX + facing * 0.38, 1.55, gz, gw, 2.2, MAT.glass, ry);
+    var nf = Math.max(2, Math.round(gw / 2.6));
+    for (var mi = 0; mi <= nf; mi++) box(sideX + facing * 0.40, 1.55, gz - gw / 2 + gw * mi / nf, 0.05, 2.2, 0.07, MAT.metal);
+    box(sideX + facing * 0.39, 2.72, gz, 0.07, 0.09, gw + 0.2, MAT.metal);
+    box(sideX + facing * 0.38, 3.02, gz, 0.05, 0.06, gw, MAT.neon);
+    // козырёк
+    box(sideX + facing * 1.0, 3.30, gz, 1.55, 0.10, gw + 0.5, MAT.plinth);
+    box(sideX + facing * 1.75, 3.05, gz, 0.06, 0.55, gw + 0.5, MAT.plinth);
+    var dz = zc - w / 2 + 1.5;
+    box(sideX + facing * 0.38, 1.1, dz, 0.08, 2.2, 1.1, MAT.dark);
+    box(sideX + facing * 0.40, 2.35, dz, 0.10, 0.08, 1.4, MAT.metal);
+    // балконы: 2 колонки, этажи выше цоколя
+    var floors = Math.max(2, Math.floor((h - 4) / 3.05));
+    var cols = [zc - w * 0.24, zc + w * 0.24];
+    for (var c = 0; c < cols.length; c++) {
+      for (var fl = 1; fl < floors; fl++) {
+        var y = 4 + fl * 3.02;
+        if (y + 1.2 > h) break;
+        box(sideX + facing * 0.5, y, cols[c], 0.95, 0.12, 2.5, MAT.balcony);
+        box(sideX + facing * 1.0, y + 0.50, cols[c], 0.04, 0.90, 2.5, MAT.balconyGlass);
+        for (var bb = 0; bb < 5; bb++) box(sideX + facing * 1.02, y + 0.50, cols[c] - 1.0 + bb * 0.5, 0.04, 0.90, 0.05, MAT.metal);
+        box(sideX + facing * 1.0, y + 0.98, cols[c], 0.12, 0.07, 2.6, MAT.metal);
+        box(sideX + facing * 0.5, y + 0.50, cols[c] - 1.23, 0.95, 0.90, 0.05, MAT.balconyGlass);
+        box(sideX + facing * 0.5, y + 0.50, cols[c] + 1.23, 0.95, 0.90, 0.05, MAT.balconyGlass);
+      }
+    }
+    // кондиционеры
+    for (var k = 0; k < 2; k++) {
+      if (rnd() < 0.5) {
+        var ay = 5.2 + Math.floor(rnd() * (floors - 1)) * 3.02;
+        box(sideX + facing * 0.55, ay, zc + (rnd() - 0.5) * (w - 3), 0.55, 0.5, 0.85, MAT.ac);
+      }
+    }
+    // труба по краю
+    cyl(sideX + facing * 0.22, h / 2, zc - w / 2 + 0.4, 0.07, h, MAT.pipe);
+    // крыша
+    box(bodyX, h + 0.4, zc, d, 0.8, 0.28, MAT.concrete);
+    box(sideX - facing * d / 2, h + 0.4, zc - w / 2, d, 0.8, 0.28, MAT.concrete);
+    box(sideX - facing * d / 2, h + 0.4, zc + w / 2, d, 0.8, 0.28, MAT.concrete);
+    box(bodyX, h + 0.4, zc, 0.28, 0.8, w, MAT.concrete);
+    box(sideX - facing * (d / 2), h + 0.4, zc, 0.28, 0.8, w, MAT.concrete);
+    box(bodyX + rnd() * 3 - 1.5, h + 1.1, zc + rnd() * 4 - 2, 2.6, 1.4, 2.0, MAT.roof);
+    box(bodyX + 1.2, h + 1.6, zc - 2.0, 0.9, 0.7, 0.7, MAT.metal);
+    if (rnd() < 0.4) cyl(bodyX - 2.0, h + 2.4, zc + 1.2, 0.05, 3.2, MAT.metal);
+  }
+
+  function row(sideX, facing, z0, z1) {
+    var z = z0;
+    var facades = [TEX.f1, TEX.f2, TEX.f3];
+    var tints = [0x8e989b, 0x879194, 0x99a3a6];
+    var n = 0;
+    while (z > z1) {
+      var w = 13 + rnd() * 5;
+      if (z - w < z1 + 8) w = Math.max(9, z - z1);
+      var h = 18 + Math.floor(rnd() * 4) * 3;   // 18..27
+      if (rnd() < 0.25) h += 4;
+      var d = 12 + rnd() * 4;
+      var i = n % 3;
+      building(sideX, facing, z - w / 2, w, h, d, facades[i], tints[i]);
+      z -= w + 1.2 + rnd() * 1.8;
+      n++;
+    }
+  }
+
+
+  function rowX(zFront, facing, x0, x1) {
+    var x = x0;
+    var facades = [TEX.f1, TEX.f2, TEX.f3];
+    var n = 0;
+    while (x < x1) {
+      var w = 13 + rnd() * 5;
+      if (x + w > x1 - 6) w = Math.max(9, x1 - x);
+      var h = 18 + Math.floor(rnd() * 4) * 3;
+      var d = 12 + rnd() * 4;
+      var tex = facades[n % 3];
+      var bodyZ = zFront - facing * d / 2;
+      var sideM = faceMat(tex, d, h, 0xa8b1b4);
+      var body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sideM, sideM, MAT.roof, MAT.concrete, MAT.concrete, MAT.concrete]);
+      body.position.set(x + w / 2, h / 2, bodyZ); scene.add(body);
+      var m = faceMat(tex, w, h - 4, 0x8e989b);
+      var ry = facing > 0 ? 0 : Math.PI;
+      plane(x + w / 2, 4 + (h - 4) / 2, zFront + facing * 0.03, w, h - 4, m, ry);
+      box(x + w / 2, 2.0, zFront + facing * 0.18, w, 4, 0.30, MAT.plinth);
+      var gw2 = w - 3.0;
+      plane(x + w / 2, 1.55, zFront + facing * 0.38, gw2, 2.2, MAT.glass, ry);
+      var nf2 = Math.max(2, Math.round(gw2 / 2.6));
+      for (var mi2 = 0; mi2 <= nf2; mi2++) box(x + w / 2 - gw2 / 2 + gw2 * mi2 / nf2, 1.55, zFront + facing * 0.40, 0.05, 2.2, 0.07, MAT.metal);
+      box(x + w / 2, 3.02, zFront + facing * 0.38, gw2, 0.06, 0.05, MAT.neon);
+      box(x + w / 2, 3.30, zFront + facing * 1.0, gw2 + 0.4, 0.10, 1.5, MAT.plinth);
+      box(x + w / 2, h + 0.4, zFront - facing * d / 2, w, 0.8, 0.28, MAT.concrete);
+      x += w + 1.4;
+      n++;
+    }
+  }
+  function farRow() {
+    var x = -34;
+    var facades = [TEX.f1, TEX.f2, TEX.f3];
+    while (x < 34) {
+      var w = 14 + rnd() * 4;
+      var h = 18 + Math.floor(rnd() * 4) * 3;
+      var d = 13;
+      box(x + w / 2, h / 2, -75 - d / 2, w, h, d, MAT.concrete);
+      var m = faceMat(facades[Math.floor(rnd() * 3)], w, h, 0xa8b1b4);
+      plane(x + w / 2, h / 2, -74.97, w, h, m, 0);
+      x += w + 1.6;
+    }
+  }
+
+  function lamp(x, z, warm) {
+    var pole = cyl(x, 3.6, z, 0.09, 7.2, MAT.metal);
+    var arm = box(x + (x < 0 ? 1.2 : -1.2), 7.0, z, 2.4, 0.09, 0.09, MAT.metal);
+    var lx = x + (x < 0 ? 2.3 : -2.3);
+    box(lx, 6.9, z, 0.36, 0.12, 0.20, warm ? MAT.warm : MAT.lampHead);
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: MAT.glowMap, color: warm ? 0xffb066 : 0xbdf6f0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }));
+    sp.scale.set(3.8, 3.8, 1); sp.position.set(lx, 6.85, z); scene.add(sp);
+    if (warm) {
+      var p = new THREE.PointLight(0xffb066, 0.8, 26); p.position.set(lx, 6.4, z); scene.add(p);
+    }
+  }
+
+  function tree(x, z) {
+    var bark = MAT.bark;
+    cyl(x, 3.1, z, 0.24, 6.2, bark);
+    for (var i = 0; i < 12; i++) {
+      var a = i * 0.55 + rnd() * 0.4, ln = 1.4 + rnd() * 1.8, z0 = 2.6 + rnd() * 3.0;
+      var bx = x + Math.cos(a) * 0.2, bz = z + Math.sin(a) * 0.2;
+      var br = cyl(bx + Math.cos(a) * ln * 0.32, z0 + ln * 0.3, bz + Math.sin(a) * ln * 0.32, 0.045, ln, bark);
+      br.rotation.set(Math.sin(a) * 0.9, 0, Math.cos(a) * 0.9);
+    }
+  }
+
+  function busStop() {
+    box(-8.1, 0.16, -34, 4.6, 0.10, 2.2, MAT.walk);
+    box(-8.1, 2.65, -34, 4.8, 0.10, 2.4, MAT.metal);
+    box(-10.2, 1.35, -34, 0.06, 2.6, 2.2, MAT.railGlass);
+    box(-8.1, 1.35, -35.05, 4.4, 2.6, 0.06, MAT.railGlass);
+    box(-6.0, 1.3, -34, 0.08, 2.6, 0.08, MAT.metal);
+    box(-10.2, 1.3, -34, 0.08, 2.6, 0.08, MAT.metal);
+    box(-8.1, 0.65, -34.4, 3.2, 0.10, 0.5, MAT.concrete);
+    var p = new THREE.PointLight(0x9ff4ec, 0.35, 12); p.position.set(-8.0, 2.2, -34); scene.add(p);
+  }
+
+  function car(x, z) {
+    var m = MAT.car;
+    box(x, 0.55, z, 1.8, 0.55, 4.2, m);
+    box(x, 1.05, z - 0.15, 1.6, 0.55, 2.2, m);
+    box(x, 0.95, z - 0.15, 1.62, 0.42, 2.1, MAT.railGlass);
+    for (var i = 0; i < 4; i++) {
+      var dx = i < 2 ? -0.82 : 0.82, dz = i % 2 ? -1.35 : 1.35;
+      var w = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 12), MAT.tyre);
+      w.rotation.z = Math.PI / 2; w.position.set(x + dx, 0.32, z + dz); scene.add(w);
+    }
+  }
+
+  function build() {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x2b373e);
+    scene.fog = new THREE.FogExp2(0x2b373e, 0.013);
+
+    MAT.concrete = lam(0x3b464a);
+    MAT.plinth = lam(0x0d1214);
+    MAT.balcony = lam(0x0b1012);
+    MAT.metal = lam(0x2b3336);
+    MAT.roof = lam(0x1c2528);
+    MAT.ac = lam(0x2a3235);
+    MAT.pipe = lam(0x232b2e);
+    MAT.dark = lam(0x101719);
+    MAT.bark = lam(0x1b1d1e);
+    MAT.tyre = lam(0x0a0e10);
+    MAT.car = lam(0x0d181b);
+    MAT.glass = new THREE.MeshPhongMaterial({ color: 0x020a0b, emissive: 0x000000, emissiveIntensity: 0, shininess: 60, specular: 0x2a4a4a, transparent: true, opacity: 0.78 });
+    MAT.railGlass = new THREE.MeshPhongMaterial({ color: 0x0a2224, emissive: 0x081f1e, emissiveIntensity: 0.35, shininess: 70, specular: 0x74c8c2, transparent: true, opacity: 0.4 });
+    MAT.balconyGlass = new THREE.MeshLambertMaterial({ color: 0x041012, emissive: 0x041514, emissiveIntensity: 0.3, transparent: true, opacity: 0.36 });
+    MAT.neon = new THREE.MeshBasicMaterial({ color: 0x1aa39c });
+    MAT.lampHead = new THREE.MeshBasicMaterial({ color: 0xd8fbf6 });
+    MAT.warm = new THREE.MeshBasicMaterial({ color: 0xffc08a });
+    MAT.walk = phong(0x566266, walkTexture(), 6, 0x2c3a3e);
+    MAT.glowMap = glowTexture();
+
+    var roadTex = TEX.road.clone(); roadTex.needsUpdate = true; roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping; roadTex.repeat.set(26, 26);
+    MAT.road = phong(0x242e33, roadTex, 25, 0x33484c);
+    var ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), MAT.road);
+    ground.rotation.x = -Math.PI / 2; scene.add(ground);
+
+    // тротуары и бордюры главной улицы (разрыв на перекрёстке)
+    MAT.curb = lam(0x4a565b);
+    [-1, 1].forEach(function (s) {
+      box(s * 8.5, 0.075, -9, 4, 98, 0.15, MAT.walk);
+      box(s * 8.5, 0.075, -87.5, 4, 25, 0.15, MAT.walk);
+      box(s * 6.65, 0.15, -9, 0.35, 0.3, 98, MAT.curb);
+      box(s * 6.65, 0.15, -87.5, 0.35, 0.3, 25, MAT.curb);
+    });
+    // тротуары поперечной улицы
+    box(-45.2, 0.075, -60, 69.6, 4, 0.15, MAT.walk);
+    box(45.2, 0.075, -60, 69.6, 4, 0.15, MAT.walk);
+    box(-45.2, 0.075, -73, 69.6, 4, 0.15, MAT.walk);
+    box(45.2, 0.075, -73, 69.6, 4, 0.15, MAT.walk);
+
+    // трамвайные рельсы
+    var railM = new THREE.MeshLambertMaterial({ color: 0x0a0e10 });
+    [-3.5, -1.98, 1.98, 3.5].forEach(function (x) {
+      var r = box(x, 0.04, -30, 0.05, 0.04, 138, railM);
+      box(x, 0.018, -30, 0.18, 0.035, 138, MAT.dark);
+    });
+
+    // дома
+    row(-10.5, 1, 14, -58);
+    row(10.5, -1, 14, -58);
+    rowX(-58, -1, -80, -11.5);
+    rowX(-58, -1, 11.5, 80);
+    rowX(-75, 1, -80, -11.5);
+    rowX(-75, 1, 11.5, 80);
+
+    // аптека
+    box(9.5, 2.1, -45, 2.0, 4.2, 13.5, MAT.plinth);
+    plane(8.48, 1.55, -45, 12.6, 2.3, MAT.glass, -Math.PI / 2);
+    for (var mi = 0; mi < 6; mi++) box(8.44, 1.55, -39.6 - mi * 2.1, 0.06, 2.3, 0.09, MAT.metal);
+    box(8.47, 2.85, -45, 0.08, 0.22, 12.8, MAT.plinth);
+    box(8.46, 3.10, -45, 0.06, 0.07, 12.8, MAT.neon);
+    plane(8.44, 3.62, -45, 5.2, 1.05, new THREE.MeshBasicMaterial({ map: signTexture('АПТЕКА') }), -Math.PI / 2);
+    box(8.0, 3.05, -45, 1.2, 0.12, 13.2, MAT.plinth);
+    var sl = new THREE.PointLight(0x9ff4ec, 0.55, 20); sl.position.set(7.2, 3.0, -45); scene.add(sl);
+    var sw = new THREE.PointLight(0xffb066, 0.45, 16); sw.position.set(7.6, 2.4, -38); scene.add(sw);
+
+    // фонари
+    lamp(-7.8, 2, false); lamp(7.8, -24, false); lamp(-7.8, -50, false); lamp(7.8, -50, true); lamp(-7.8, -57, true);
+
+    // остановка, дерево, забор
+    busStop();
+    tree(6.9, -56);
+    for (var i = 0; i < 8; i++) box(6.85, 0.8, -20 - i * 2.1, 0.06, 1.3, 0.06, MAT.metal);
+    box(6.85, 1.32, -27.3, 0.05, 0.05, 15.2, MAT.metal);
+    box(6.85, 0.82, -27.3, 0.05, 0.05, 15.2, MAT.metal);
+
+
+    // обломки, лужи, трещины
+    for (var k = 0; k < 26; k++) {
+      var s = 0.3 + rnd() * 0.9;
+      var x = (rnd() < 0.5 ? -1 : 1) * (5.9 + rnd() * 1.2);
+      var z = 8 - rnd() * 62;
+      box(x, s * 0.2, z, s, s * 0.55, s * 0.8, MAT.concrete, rnd() * 3);
+    }
+    var puddleM = new THREE.MeshPhongMaterial({ color: 0x081012, shininess: 60, specular: 0x2a4a4c });
+    for (var q = 0; q < 4; q++) {
+      var px = (rnd() - 0.5) * 11, pz = 6 - rnd() * 60;
+      var pd = new THREE.Mesh(new THREE.CylinderGeometry(0.5 + rnd() * 0.8, 0.5 + rnd() * 0.8, 0.012, 16), puddleM);
+      pd.position.set(px, 0.016, pz); pd.scale.z = 0.5 + rnd() * 0.5; scene.add(pd);
+    }
+    var crackM = new THREE.MeshBasicMaterial({ color: 0x146b66 });
+    for (var cr = 0; cr < 6; cr++) {
+      var cx = (rnd() - 0.5) * 11, cz = 6 - rnd() * 58;
+      box(cx, 0.02, cz, 0.045, 0.01, 1.2 + rnd() * 2.6, crackM, rnd() * 3);
+    }
+    // провода между фонарями
+    var wireM = new THREE.LineBasicMaterial({ color: 0x1b2225 });
+    for (var w = 0; w < 2; w++) {
+      var z0 = -24 - w * 26, z1 = z0 - 26;
+      var pts = [];
+      for (var t = 0; t <= 10; t++) {
+        var u = t / 10;
+        pts.push(new THREE.Vector3(-7.8 + Math.sin(u * Math.PI) * 0.4, 6.9 - Math.sin(u * Math.PI) * 1.1, z0 + (z1 - z0) * u));
+      }
+      scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireM));
+    }
+
+    // свет
+    scene.add(new THREE.HemisphereLight(0xc9d2d4, 0x1c2224, 0.95));
+    var key = new THREE.DirectionalLight(0xe9eff0, 0.95); key.position.set(-40, 90, 40); scene.add(key);
+    var fill = new THREE.DirectionalLight(0x9fc6c9, 0.3); fill.position.set(60, 30, -60); scene.add(fill);
+
+    // материал фасадов: пересчитать UV после загрузки
+    for (var mk in MAT) { if (MAT[mk] && MAT[mk].userData && MAT[mk].userData.tex) applyFaceUV(MAT[mk]); }
+
+    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 400);
+    setView(0);
+    clock = new THREE.Clock();
+    note.classList.add('hide');
+    window.__ready = true;
+    tick();
+  }
+
+  function setView(n) {
+    var v = VIEWS[n] || VIEWS[0];
+    camera.position.set(v.p[0], v.p[1], v.p[2]);
+    camera.lookAt(new THREE.Vector3(v.t[0], v.t[1], v.t[2]));
+    if (renderer && scene && camera) renderer.render(scene, camera);
+    var bs = bar.querySelectorAll('button');
+    for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('on', +bs[i].getAttribute('data-v') === n);
+    window.__view = n;
+  }
+
+  function tick() {
+    requestAnimationFrame(tick);
+    renderer.render(scene, camera);
+  }
+
+  function start() {
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    try { renderer.outputEncoding = THREE.sRGBEncoding; } catch (e) {}
+    try { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95; } catch (e) {}
+    var loader = new THREE.TextureLoader();
+    var files = { road: '../assets/task07/road.jpg', f1: '../assets/task07/facade1.jpg', f2: '../assets/task07/facade2.jpg', f3: '../assets/task07/facade3.jpg' };
+    var left = Object.keys(files).length;
+    Object.keys(files).forEach(function (k) {
+      loader.load(files[k], function (t) {
+        try { t.encoding = THREE.sRGBEncoding; } catch (e) {}
+        t.wrapS = t.wrapT = THREE.RepeatWrapping; TEX[k] = t;
+        if (--left === 0) build();
+      }, undefined, function () { if (--left === 0) build(); });
+    });
+    bar.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (b) setView(+b.getAttribute('data-v'));
+    });
+    window.addEventListener('resize', function () { renderer.setSize(window.innerWidth, window.innerHeight, false); camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); });
+    window.__street = setView;
+    window.__state = function () { return { view: window.__view, ready: !!window.__ready }; };
+  }
+
+  window.__street = function (n) { if (camera) setView(n); };
+  try { start(); } catch (e) { note.textContent = 'Сбой: ' + e.message; }
+})();
