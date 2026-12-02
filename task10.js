@@ -150,7 +150,7 @@ window.T10Arcs=T10Arcs;
 })();
 /* ===== конец разрядов ===== */
 window.Task10=(function(){
-const BUILD='0364a';
+const BUILD='0365a';
 let arcs=null;                                              // живые разряды аномалии (T10Arcs)
 const CODE='3971';
 const SRC_INTRO='assets/v10_intro.mp4?v=0353a';            // сжатый файл автора
@@ -416,7 +416,7 @@ const at=(+task.codeAttempts||0)+1;
 playSfx(SFX_ERR,.9);             // звук неправильного ввода (замечание автора 20.11.2026)
 const lvl=at>=4?2:(at>=2?1:0);   // первая ошибка без подсказки: подсказка после двух
 localHintCode=Math.max(localHintCode,lvl);
-if(lvl>(+task.codeHintLevel||0))playSfx(SFX_HINT_CODE,.85);
+if(lvl>(+task.codeHintLevel||0)&&window.playHintVoice)window.playHintVoice('t10_code'+Math.min(2,lvl),.95);
 if(els.err)els.err.hidden=false;
 slots=['','','',''];pos=0;
 write({codeAttempts:at,codeHintLevel:localHintCode}).catch(function(){});
@@ -451,7 +451,7 @@ localHintProto=Math.max(localHintProto,lvl);
 glitchUntil=Date.now()+5000;
 protoDraft=[];
 playSfx(SFX_ERR,.95);
-if(lvl>(+task.protocolHintLevel||0))setTimeout(function(){playSfx(SFX_HINT_PROTO,1);},700);
+if(lvl>(+task.protocolHintLevel||0))setTimeout(function(){if(window.playHintVoice)window.playHintVoice('t10_proto'+Math.min(2,lvl),.95);},700);
 write({protocolAttempts:at,protocolHintLevel:localHintProto,protocolStep:0}).catch(function(){});
 render();
 }

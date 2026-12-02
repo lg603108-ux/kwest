@@ -23,7 +23,7 @@ const RIGHT=[{id:'oval',digit:1},{id:'infinity',digit:3},{id:'arc',digit:2},{id:
 const CODE=[2,5,1,9,3,8];
 const HINT_SWAP='Порядок цифр должен совпадать с порядком фигур в ролике. Нажмите ОДНУ ячейку, затем ДРУГУЮ — они поменяются местами.';
 const HINT_PLAYER='Код вводит капитан. Подсказывайте ему, в каком порядке шли цифры в ролике.';
-let root=null,video=null,els={},S=null,active=false,lastKey='',digTimer=null,startTimer=null,curStage='wait',lastSrc='',stallTimer=null,phraseDone=false;
+let root=null,video=null,els={},S=null,active=false,lastKey='',digTimer=null,startTimer=null,curStage='wait',lastSrc='',stallTimer=null,phraseDone=false,hintVoiceLevel=0;
 function cap(){return !!(window.NET&&window.NET.isCaptain());}
 function ref(){return firebase.database().ref('rooms/'+window.NET.room.code+'/tasks/task02');}
 function put(obj){ref().update(obj).catch(function(e){status('Ошибка записи: '+(e&&e.message||e));if(els.startBtn)els.startBtn.disabled=false;});}
@@ -96,7 +96,7 @@ render(window.NET.room);
 window.NET.onRoom(function(room){if(active)render(room);});
 }
 function makeRow(it){const r=document.createElement('div');r.className='t2-row';r.dataset.digit=it.digit;r.innerHTML='<span class="shape">'+SHAPES[it.id]+'</span><span class="digit">'+it.digit+'</span>';r.addEventListener('click',function(){onRow(it.digit);});return r;}
-function unmount(){active=false;if(window.__t2unmute){document.removeEventListener('pointerdown',window.__t2unmute,true);window.__t2unmute=null;}clearTimeout(startTimer);clearTimeout(digTimer);clearTimeout(stallTimer);if(video){video.pause();video.removeAttribute('src');video.load();}if(root&&root.parentNode)root.parentNode.removeChild(root);root=null;video=null;els={};lastKey='';curStage='wait';lastSrc='';phraseDone=false;}
+function unmount(){active=false;if(window.__t2unmute){document.removeEventListener('pointerdown',window.__t2unmute,true);window.__t2unmute=null;}clearTimeout(startTimer);clearTimeout(digTimer);clearTimeout(stallTimer);if(video){video.pause();video.removeAttribute('src');video.load();}if(root&&root.parentNode)root.parentNode.removeChild(root);root=null;video=null;els={};lastKey='';curStage='wait';lastSrc='';phraseDone=false;hintVoiceLevel=0;}
 function status(t){if(!els.status)return;els.status.textContent=t||'';els.status.style.display=t?'':'none';}
 function hint(t,kind){if(!els.hint)return;els.hint.textContent=t||'';els.hint.className='t2-hint'+(kind?' '+kind:'');}
 // Подсказки живут в отдельной строке: инструкция по кнопкам её больше не затирает.
@@ -104,6 +104,8 @@ function tip(t){if(!els.tip)return;els.tip.textContent=t||'';els.tip.hidden=!t;}
 // Единая отрисовка ступени подсказки — одинаково у капитана и у игроков.
 function applyHintLevel(level){
 S.hintLevel=Math.max(0,Math.min(3,level||0));
+if(S.hintLevel>hintVoiceLevel&&S.hintLevel>0&&window.playHintVoice)window.playHintVoice('t02_hint'+S.hintLevel,.92);
+hintVoiceLevel=S.hintLevel;
 if(S.hintLevel>=2)dimFakeRows();else clearDim();
 if(S.hintLevel<=0)tip('');
 else if(S.hintLevel===1)tip('Подсказка 1: расшифровывайте только те кристаллы, что есть в моих таблицах.');

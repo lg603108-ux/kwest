@@ -16,7 +16,7 @@ let active=false,root=null,video=null,els={},roomState=null,task=null,roomOff=nu
 let startTimer=null,watchdogTimer=null,tickTimer=null,mediaKey='',mediaRetries=0,starting=false;
 let t4Music=null,resSfxKey='',finalSfxDone=false,warmEl=null;
 let resultKey='',advanceKey='',sfxCfKey='',sfxAtKey='',stageKey='';
-let answerRound=-1,kbField=null;
+let answerRound=-1,kbField=null,voiceRound=-1,voiceA=0,voiceB=0;
 function cap(){const room=roomState||(window.NET&&NET.room);return !!(window.NET&&NET.uid&&room&&room.captain===NET.uid);}
 function db(){return firebase.database();}
 function publicRef(){return db().ref('rooms/'+NET.room.code+'/tasks/task04');}
@@ -303,6 +303,11 @@ els.fa.disabled=!!cf.a;els.fb.disabled=!!cf.b;
 els.oka.hidden=!cf.a;els.okb.hidden=!cf.b;
 renderHint(els.hintA,R.a,'Подсказка 1',hl.a||0);
 renderHint(els.hintB,R.b,'Подсказка 2',hl.b||0);
+// Озвучка подсказки — один раз на уровень, отдельно для каждого поля.
+if((task.round||0)!==voiceRound){voiceRound=(task.round||0);voiceA=0;voiceB=0;}
+const _rn=String((task.round||0)+1).padStart(2,'0');
+if((hl.a||0)>voiceA){voiceA=hl.a;if(window.playHintVoice)window.playHintVoice('t04_r'+_rn+'a_l'+(hl.a>=2?2:1),.92);}
+if((hl.b||0)>voiceB){voiceB=hl.b;if(window.playHintVoice)window.playHintVoice('t04_r'+_rn+'b_l'+(hl.b>=2?2:1),.92);}
 // Просьбы о повторе — видит капитан.
 const reqs=task.requests||{};const names=[];
 Object.keys(reqs).forEach(function(uid){

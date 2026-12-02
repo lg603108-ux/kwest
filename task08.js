@@ -6,14 +6,14 @@
 window.Task08=(function(){
 const CODE='3971';
 const HINT=['','Ищите цифры в порядке: пробирка, бейдж, часы, сектор.','На часах нужна именно цифра часа — сколько часов показывают стрелки.','Код — 3971. Запомните его для финала.'];
-const BUILD='0352a';
+const BUILD='0353a';
 const SRC_INTRO='assets/v08_intro.mp4?v=0344a';   // 16 МБ
 const SRC_VIEW='assets/lab_cctv.mp4?v=0452a';     // 4,1 МБ, 720p
 let active=false,root=null,video=null,els={},roomState=null,task=null,roomOff=null;
 let tickTimer=null,startTimer=null,mediaKey='',mediaRetries=0,pbKey='',resKey='',stageKey='';
 let tOff=0,offRef=null,endedLocal=false;
 // Слоты кода: можно менять любую цифру в любой момент, пока открыт экран ввода.
-let slots=['','','',''],pos=0,errShown=false,localHint=0,lastSubmit=0;
+let slots=['','','',''],pos=0,errShown=false,localHint=0,lastSubmit=0,voiceHintLvl=0;
 let music=null,musicOn=false,lastReplayId=0;
 function cap(){const room=roomState||(window.NET&&NET.room);return !!(window.NET&&NET.uid&&room&&room.captain===NET.uid);}
 function now(){return Date.now()+(+tOff||0);}
@@ -357,7 +357,7 @@ els.check.textContent=(+task.attempts>0)?'Проверить снова':'Про
 els.err.hidden=!errShown;
 const lvl=Math.max(localHint,+task.hintLevel||0);
 els.hint.hidden=!(lvl>0);
-if(lvl>0){els.hintLabel.textContent='Подсказка '+Math.min(3,lvl);els.hintText.textContent=HINT[Math.min(3,lvl)];}
+if(lvl>0){if(lvl!==voiceHintLvl){voiceHintLvl=lvl;if(window.playHintVoice)window.playHintVoice('t08_hint'+lvl,.92);}els.hintLabel.textContent='Подсказка '+Math.min(3,lvl);els.hintText.textContent=HINT[Math.min(3,lvl)];}else voiceHintLvl=0;
 }
 // ——— видео: порядок запуска как в задании 5 ———
 function stopMedia(){

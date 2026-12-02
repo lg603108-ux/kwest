@@ -26,7 +26,7 @@ let tickTimer=null,mediaTimer=null,wdTimer=null,startTimer=null,mediaStage='',me
 // Поправка часов: время берём по серверу Firebase, иначе у телефонов оно расходится на секунды
 // и игроки не могут начать танец одновременно.
 let tOff=0,offRef=null;let curSrc='';
-let picked=-1,kbOpen=false,localHintOrder=0,localHintWord=0,localOrderAt=0,localFailWordAt=0,lastSubmit=0,cardKey='',slotKey='',shuffling=false;
+let picked=-1,kbOpen=false,localHintOrder=0,localHintWord=0,localOrderAt=0,localFailWordAt=0,lastSubmit=0,cardKey='',slotKey='',shuffling=false,voiceOrderLvl=0,voiceWordLvl=0;
 // Тихая фоновая музыка (тот же трек, что в заданиях 4 и 5) — на сборке порядка, вводе слова и финале.
 // Правило автора (10.11): на этапах, где нет видео со звуком, играет тихая фоновая музыка; на самом
 // танце музыки НЕТ — либо звук танца (капитан), либо тишина (остальные).
@@ -349,11 +349,13 @@ if(inWord&&c){
 const lvl=Math.max(+task.hintWord||0,localHintWord);
 els.hintWord.hidden=!(lvl>0);
 if(lvl>0)els.hintWordText.textContent=HINT_WORD[Math.min(3,lvl)];
+if(lvl>0&&lvl!==voiceWordLvl){voiceWordLvl=lvl;if(window.playHintVoice)window.playHintVoice('t06_word'+lvl,.92);}else if(!lvl)voiceWordLvl=0;
 }else els.hintWord.hidden=true;
 if(inOrder){
 const lvl=Math.min(3,Math.max(+task.hintOrder||0,localHintOrder));
 els.hintOrder.hidden=!(c&&lvl>0);
 if(lvl>0){
+if(lvl!==voiceOrderLvl){voiceOrderLvl=lvl;if(window.playHintVoice)window.playHintVoice('t06_order'+lvl,.92);}
 els.hintOrderLabel.textContent='Подсказка '+lvl;
 els.hintOrderText.textContent=HINT_ORDER[lvl];
 }

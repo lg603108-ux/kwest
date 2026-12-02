@@ -14,7 +14,7 @@ let startTimer=null,watchdogTimer=null,tickTimer=null,mediaKey='',mediaRetries=0
 let audio=null,audioTimer=null,audioKey='',playingLocal=false;
 let resultKey='',advanceKey='',sfxKey='',stageKey='',answerFrag=-1,kbOpen=false;
 // Немедленный отклик на ответ: показываем вердикт и подсказку сразу, не дожидаясь базы.
-let localHint=0,localResult=-1,localResultAt=0,lastSubmit=0;
+let localHint=0,localResult=-1,localResultAt=0,lastSubmit=0,voiceFrag=-1,voiceLvl=0;
 function cap(){const room=roomState||(window.NET&&NET.room);return !!(window.NET&&NET.uid&&room&&room.captain===NET.uid);}
 function db(){return firebase.database();}
 function publicRef(){return db().ref('rooms/'+NET.room.code+'/tasks/task05');}
@@ -255,7 +255,9 @@ els.watchTyped.hidden=c||!txt;els.watchTyped.textContent=txt;
 const ht=(same&&w.hint)?w.hint:'';
 els.watchHint.hidden=c||!ht;els.watchHint.textContent=ht;
 }
+if(!lvl){voiceFrag=-1;voiceLvl=0;}
 if(c&&lvl>0){
+if(lvl<3&&(voiceFrag!==i||voiceLvl!==lvl)){voiceFrag=i;voiceLvl=lvl;if(window.playHintVoice)window.playHintVoice('t05_f'+(i+1)+'_l'+lvl,.92);}
 els.hintLabel.textContent=lvl>=3?'Помощь Вольта':'Подсказка '+Math.min(2,lvl);
 els.hintText.innerHTML=escapeHtml(lvl===1?F.h1:(lvl>=2?F.h2:F.h1));
 els.clean.hidden=lvl<3;

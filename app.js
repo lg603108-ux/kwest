@@ -135,6 +135,19 @@ window.__setMuted=function(v){muted=!!v;try{music.muted=muted;}catch(e){}playing
 function getPool(file){if(!pools[file]){pools[file]=Array.from({length:file==='v01_hits_rules.mp3'?1:4},()=>{const v=new Audio(asset(file));v.preload='auto';v.onerror=()=>report('audio-load',file,'MediaError '+v.error?.code);v.addEventListener('playing',()=>{diagnostics.counts.audioPlaying??={};diagnostics.counts.audioPlaying[file]=(diagnostics.counts.audioPlaying[file]||0)+1;});v.load();return v;});}return pools[file];}
 Object.values(fx).forEach(getPool);
 function sound(file,volume=.4){const pool=getPool(file);let a=pool.find(v=>v.paused||v.ended);if(!a){/* все копии уже звучат: удар не обрываем и не перезапускаем — иначе частые касания «заедают» */if(file===fx.impulse)return null;a=pool[0];}a.pause();a.currentTime=0;a.volume=volume;a.muted=muted;diagnostics.counts.sounds[file]=(diagnostics.counts.sounds[file]||0)+1;if(playing.length>40)playing=playing.filter(v=>!v.paused&&!v.ended);if(!playing.includes(a))playing.push(a);a.play().catch(e=>{report('audio-play',file,e);if(file==='v01_hits_rules.mp3')toast('Нажмите «Повторить инструкцию», чтобы включить звук.');});return a;}
+let __hintVoice=null;
+// Озвучка подсказок: один канал на всю игру, новая фраза глушит предыдущую.
+window.playHintVoice=function(name,vol){
+  if(!name)return;
+  try{
+    if(__hintVoice){try{__hintVoice.pause();}catch(e){}}
+    const a=new Audio('assets/voiceover/'+encodeURIComponent(name+'.mp3'));
+    a.volume=typeof vol==='number'?vol:.9;
+    a.preload='auto';
+    __hintVoice=a;
+    a.play().catch(function(){});
+  }catch(e){}
+};
 function identify(){player=$('name').value.trim()||'Игрок';store('anomaly-name',player);const c=normCode($('access-code').value);$('access-code').value=c;store('anomaly-code',c);return c;}
 function entryError(text){
   const el=$('entry-error');
