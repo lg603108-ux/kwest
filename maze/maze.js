@@ -130,14 +130,41 @@
     list.sort(function (u, v) { return (dist[u.i + ',' + u.j] || 0) - (dist[v.i + ',' + v.j] || 0); });
     var out = [], used = {};
     if (!list.length) return out;
-    for (var n = 0; n < TOTAL_CRY; n++) {
-      var idx = Math.floor(n * list.length / TOTAL_CRY);
+    for (var n = 0; n < 3; n++) {
+      var idx = Math.floor(n * list.length / 3);
       var k = idx;
       while (k < list.length && used[k]) k++;
       if (k >= list.length) { k = idx; while (k > 0 && used[k]) k--; }
       if (used[k]) continue;
       used[k] = 1; out.push(list[k]);
     }
+    return out;
+  }
+
+
+  function chooseSpiderRooms(usedRooms) {
+    var used = {};
+    usedRooms.forEach(function (r) { used[r.i + ',' + r.j] = 1; });
+    var list = [], i, j;
+    for (i = 0; i < N; i++) for (j = 0; j < N; j++) {
+      if ((i === START.i && j === START.j) || (i === LAB.i && j === LAB.j)) continue;
+      if (deg(i, j) !== 1) continue;
+      if (used[i + ',' + j]) continue;
+      list.push({ i: i, j: j });
+    }
+    if (!list.length) return [];
+    var dist = {}, q = [START]; dist[START.i + ',' + START.j] = 0;
+    while (q.length) {
+      var c = q.shift(), a = nbrs(c.i, c.j);
+      for (var k = 0; k < a.length; k++) {
+        var key = a[k].i + ',' + a[k].j;
+        if (dist[key] !== undefined) continue;
+        dist[key] = dist[c.i + ',' + c.j] + 1; q.push(a[k]);
+      }
+    }
+    list.sort(function (u, v) { return (dist[v.i + ',' + v.j] || 0) - (dist[u.i + ',' + u.j] || 0); });
+    var out = [];
+    for (var n = 0; n < 3 && n < list.length; n++) out.push(list[Math.floor(n * list.length / Math.min(3, list.length))]);
     return out;
   }
 
@@ -161,7 +188,7 @@
   var TILES = null, TILEM = {};
   function facadeTiles() {
     if (TILES) return TILES;
-    var pal = ['#2a343a', '#2d383d', '#333d42', '#283237'];
+    var pal = ['#1e262a', '#222b2f', '#263034', '#1b2327'];
     TILES = [];
     for (var v = 0; v < 4; v++) {
       var cell = 96, cols = 4, rows = 4, cw = cols * cell, ch = rows * cell;
@@ -183,7 +210,7 @@
           var wx = ox + cell * 0.22, wy = oy + cell * 0.19, ww = cell * 0.56, wh = cell * 0.54;
           var roll = Math.random();
           var brick = roll < 0.13, part = !brick && roll < 0.2;
-          var anom = !brick && !part && roll > 0.94, lit = !brick && !part && !anom && roll > 0.5;
+          var anom = !brick && !part && roll > 0.94, lit = !brick && !part && !anom && roll > 0.62;
           if (anom) {
             var halo = g.createRadialGradient(wx + ww / 2, wy + wh / 2, ww * 0.2, wx + ww / 2, wy + wh / 2, ww * 1.5);
             halo.addColorStop(0, 'rgba(55,235,220,0.32)'); halo.addColorStop(1, 'rgba(55,235,220,0)');
@@ -230,7 +257,7 @@
     map.repeat.set(Math.max(1, w / 12), Math.max(1, h / 12));
     var em = t.em.clone(); em.needsUpdate = true; em.wrapS = em.wrapT = THREE.RepeatWrapping;
     em.repeat.set(Math.max(1, w / 12), Math.max(1, h / 12));
-    var m = new THREE.MeshLambertMaterial({ map: map, emissive: 0x1a8f83, emissiveMap: em, emissiveIntensity: 0.7 });
+    var m = new THREE.MeshLambertMaterial({ map: map, emissive: 0x1a8f83, emissiveMap: em, emissiveIntensity: 0.55 });
     TILEM[key] = m; return m;
   }
 
@@ -498,21 +525,21 @@
       });
       g.position.set(bx, 0, bz); g.rotation.y = ry; WORLD.add(g);
     }
-    for (var k = 0; k < rooms.length; k++) {
-      var r = rooms[k], x = cellX(r.i), z = cellZ(r.j);
-      var od = openDirOf(r.i, r.j);
-      // мокрый плиточный двор
-      var court = new THREE.Mesh(new THREE.PlaneGeometry(17, 17),
-        new THREE.MeshPhongMaterial({ map: stoneTex(), color: 0x9aa6a8, shininess: 34, specular: 0x46666a }));
-      court.rotation.x = -Math.PI / 2; court.position.set(x, 0.13, z); WORLD.add(court);
-      // лужи с бирюзовым отблеском
-      for (var pd = 0; pd < 3; pd++) {
-        var pud = new THREE.Mesh(new THREE.CircleGeometry(1.2 + rnd() * 1.6, 18),
-          new THREE.MeshPhongMaterial({ color: 0x0a1f24, shininess: 90, specular: 0x3fd8cc, transparent: true, opacity: 0.85 }));
-        pud.rotation.x = -Math.PI / 2; pud.scale.set(1, 0.6, 1);
-        pud.position.set(x + (rnd() - 0.5) * 9, 0.145, z + (rnd() - 0.5) * 9); WORLD.add(pud);
+    function yardTree(tx, tz) {
+      var planter = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.7, 2.4), MATBENCH);
+      planter.position.set(tx, 0.35, tz); WORLD.add(planter);
+      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.2, 3.4, 6), darkM);
+      trunk.position.set(tx, 2.2, tz); WORLD.add(trunk);
+      for (var br = 0; br < 4; br++) {
+        var brn = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.08, 1.9, 5), darkM);
+        brn.position.set(tx + Math.cos(br * 1.7) * 0.5, 3.4 + br * 0.25, tz + Math.sin(br * 1.7) * 0.5);
+        brn.rotation.set(0.7 + br * 0.1, br * 1.2, 0.5); WORLD.add(brn);
       }
-      // арка на входе
+    }
+    function buildCourt(x, z, od) {
+      var court = new THREE.Mesh(new THREE.PlaneGeometry(17, 17),
+        new THREE.MeshPhongMaterial({ map: stoneTex(), color: 0x4a565a, shininess: 34, specular: 0x3a5a5e }));
+      court.rotation.x = -Math.PI / 2; court.position.set(x, 0.13, z); WORLD.add(court);
       var ag = new THREE.Group(); ag.position.set(x + od.dx * 8.4, 0, z + od.dz * 8.4);
       if (od.dx) ag.rotation.y = Math.PI / 2;
       [-4.6, 4.6].forEach(function (px) {
@@ -522,7 +549,6 @@
       var arcTop = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.72, 8, 22, Math.PI), archM);
       arcTop.position.set(0, 5.2, 0); ag.add(arcTop);
       WORLD.add(ag);
-      // лавки, камни, фонарь
       var px2 = -od.dz, pz2 = od.dx;
       yardBench(x + px2 * 5.4, z + pz2 * 5.4, Math.atan2(-px2, -pz2));
       yardBench(x - px2 * 5.4, z - pz2 * 5.4, Math.atan2(px2, pz2));
@@ -532,6 +558,7 @@
         rock.position.set(x + px2 * (6 + rnd() * 1.5) * sideK, 0.4, z + pz2 * (6 + rnd() * 1.5) * sideK);
         rock.rotation.set(rnd(), rnd(), rnd()); WORLD.add(rock);
       }
+      yardTree(x - px2 * 5.4, z - pz2 * 5.4 + 0.5);
       var yardLampX = x + px2 * 6.4, yardLampZ = z + pz2 * 6.4;
       var pole2 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 5.6, 6), darkM);
       pole2.position.set(yardLampX, 2.8, yardLampZ); WORLD.add(pole2);
@@ -541,19 +568,30 @@
       lampGlow.scale.set(3.4, 3.4, 1); lampGlow.position.set(yardLampX, 5.55, yardLampZ); WORLD.add(lampGlow);
       var yardLight = new THREE.PointLight(0xffc98a, 0.75, 22);
       yardLight.position.set(yardLampX, 5.3, yardLampZ); WORLD.add(yardLight);
-      // постамент и кристалл
-      var ped = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.5, 0.72, 8), stone);
+    }
+    for (var k = 0; k < rooms.length; k++) {
+      var r = rooms[k], x = cellX(r.i), z = cellZ(r.j);
+      var od = openDirOf(r.i, r.j);
+      buildCourt(x, z, od);
+      var ped = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.8, 0.72, 8), stone);
       ped.position.set(x, 0.36, z); WORLD.add(ped);
-      var cap = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 2.0), stoneTop);
+      var cap = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 2.0), stoneTop);
       cap.position.set(x, 0.79, z); WORLD.add(cap);
-      addRect(x, z, 1.5, 1.5);
-      var cg = new THREE.Group(); cg.position.set(x, 2.25, z); WORLD.add(cg);
-      var shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0),
-        new THREE.MeshPhongMaterial({ color: 0x23c9c0, emissive: 0x0d6b66, emissiveIntensity: 1.0, shininess: 50, specular: 0x7ff2e8, transparent: true, opacity: 0.92 }));
-      shard.scale.set(1, 2.4, 1); cg.add(shard);
-      var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0x30e5dc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.42 }));
-      sp.scale.set(4.4, 4.4, 1); cg.add(sp);
-      crystals.push({ x: x, z: z, mesh: cg, got: false, i: r.i, j: r.j });
+      addRect(x, z, 1.7, 1.2);
+      for (var ci = 0; ci < 2; ci++) {
+        var cx2 = x + (ci ? -1.05 : 1.05);
+        var cg = new THREE.Group(); cg.position.set(cx2, 2.25, z); WORLD.add(cg);
+        var shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0),
+          new THREE.MeshPhongMaterial({ color: 0x23c9c0, emissive: 0x0d6b66, emissiveIntensity: 1.0, shininess: 50, specular: 0x7ff2e8, transparent: true, opacity: 0.92 }));
+        shard.scale.set(1, 2.3, 1); cg.add(shard);
+        var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0x30e5dc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.42 }));
+        sp.scale.set(3.8, 3.8, 1); cg.add(sp);
+        crystals.push({ x: cx2, z: z, mesh: cg, got: false, i: r.i, j: r.j });
+      }
+    }
+    for (var sk = 0; sk < SPIDER_ROOMS.length; sk++) {
+      var sr = SPIDER_ROOMS[sk];
+      buildCourt(cellX(sr.i), cellZ(sr.j), openDirOf(sr.i, sr.j));
     }
 
     // маркеры карты
@@ -574,9 +612,7 @@
     DOT.position.set(pos.x, 0, pos.z); MARKERS.add(DOT);
 
     for (var ss = 0; ss < SPIDERS.length; ss++) {
-      var sod = openDirOf(SPIDERS[ss].i, SPIDERS[ss].j);
-      var spx = -sod.dz, spz = sod.dx;
-      var sx2 = cellX(SPIDERS[ss].i) + spx * 4.2 - sod.dx * 1.2, sz3 = cellZ(SPIDERS[ss].j) + spz * 4.2 - sod.dz * 1.2;
+      var sx2 = cellX(SPIDERS[ss].i), sz3 = cellZ(SPIDERS[ss].j);
       var smesh = new THREE.Mesh(new THREE.PlaneGeometry(30, 30),
         new THREE.MeshBasicMaterial({ map: spiderIcon(), transparent: true, depthTest: false, depthWrite: false }));
       smesh.rotation.x = -Math.PI / 2; smesh.position.set(sx2, 1.2, sz3);
@@ -642,7 +678,7 @@
     MAPWORLD = new THREE.Group();
     var gm = new THREE.Mesh(new THREE.PlaneGeometry(372, 372), new THREE.MeshLambertMaterial({ color: 0x243034 }));
     gm.rotation.x = -Math.PI / 2; gm.position.y = -0.02; MAPWORLD.add(gm);
-    var roofM = new THREE.MeshLambertMaterial({ color: 0x10181c });
+    var roofM = new THREE.MeshLambertMaterial({ color: 0x0c1215 });
     var mtex = [TEX.f0, TEX.f1, TEX.f2];
     function lb(x, z, w, d, h, idx, flat) {
       var m = (flat !== undefined) ? new THREE.MeshLambertMaterial({ color: flat })
@@ -728,7 +764,7 @@
   }
 
   // ——— пауки ———
-  var SPIDERS = [];
+  var SPIDERS = [], SPIDER_ROOMS = [];
   window.__spiders3d = [];
   function loadSpiders() {
     if (!SPIDERS.length) { window.__spiderStatus = 'no rooms'; return; }
@@ -737,31 +773,36 @@
       (function (r) {
         var loader = new THREE.GLTFLoader();
         loader.load('../assets/mon_spider3d.glb', function (gltf) {
-          var src = gltf.scene;
-          src.updateMatrixWorld(true);
-          var grp = new THREE.Group();
-          src.traverse(function (o) {
-            if (o.isMesh) {
-              var m = new THREE.Mesh(o.geometry, o.material);
-              m.applyMatrix4(o.matrixWorld);
-              grp.add(m);
-            }
+          var root = gltf.scene;
+          root.traverse(function (o) {
+            if (!o.isMesh) return;
+            o.frustumCulled = false;
+            var m = o.material;
+            if (Array.isArray(m)) return;
+            m.metalness = 0; if ('metalnessMap' in m) m.metalnessMap = null;
+            m.roughness = 1;
+            m.color = new THREE.Color(0x8f9b9d);
+            m.emissive = new THREE.Color(0x0c2a2c);
+            m.emissiveIntensity = 0.35;
+            if (m.map) { try { m.map.encoding = THREE.sRGBEncoding; } catch (e) {} }
+            m.needsUpdate = true;
           });
-          var bb = new THREE.Box3().setFromObject(grp), sz = new THREE.Vector3();
+          root.updateMatrixWorld(true);
+          var bb = new THREE.Box3().setFromObject(root), sz = new THREE.Vector3();
           bb.getSize(sz);
           var k = 5.5 / Math.max(0.001, sz.y);
+          root.scale.setScalar(k);
+          root.position.set(-(bb.min.x + bb.max.x) / 2 * k, -(bb.min.y) * k, -(bb.min.z + bb.max.z) / 2 * k);
+          var wrap = new THREE.Group(); wrap.add(root);
           var od = openDirOf(r.i, r.j);
-          var px = -od.dz, pz = od.dx;
-          var sx = cellX(r.i) + px * 4.2 - od.dx * 1.2, sz2 = cellZ(r.j) + pz * 4.2 - od.dz * 1.2;
-          grp.scale.setScalar(k);
-          grp.position.set(sx, 0, sz2);
-          grp.rotation.y = Math.atan2(px, pz);
-          WORLD.add(grp);
-          window.__spiders3d.push(grp);
+          wrap.position.set(cellX(r.i), 0, cellZ(r.j));
+          wrap.rotation.y = Math.atan2(od.dx, od.dz) + Math.PI / 2;
+          WORLD.add(wrap);
+          window.__spiders3d.push(wrap);
           window.__spiderStatus = 'ok';
-          var sg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x2fd7c9, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 }));
-          sg.scale.set(8, 8, 1); sg.position.set(sx, 2.2, sz2); WORLD.add(sg);
-          var sl = new THREE.PointLight(0x2fd7c9, 1.0, 20); sl.position.set(sx, 2.0, sz2); WORLD.add(sl);
+          var sg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x2fd7c9, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.45 }));
+          sg.scale.set(9, 9, 1); sg.position.set(cellX(r.i), 2.4, cellZ(r.j)); WORLD.add(sg);
+          var sl = new THREE.PointLight(0x2fd7c9, 1.0, 22); sl.position.set(cellX(r.i), 2.2, cellZ(r.j)); WORLD.add(sl);
         }, undefined, function (e) { window.__spiderStatus = 'err ' + (e && (e.message || e.type) || e); });
       })(SPIDERS[si]);
     }
@@ -877,7 +918,8 @@
     var path = bfs();
     if (path.length < 2) { note.textContent = 'Лабиринт не связался'; return; }
     rooms = chooseRooms();
-    SPIDERS = [rooms[0], rooms[2], rooms[4]].filter(Boolean);
+    SPIDER_ROOMS = chooseSpiderRooms(rooms);
+    SPIDERS = SPIDER_ROOMS;
     pos.x = cellX(START.i); pos.z = cellZ(START.j);
     var p1 = path[1];
     yaw = Math.atan2(-(p1.i - START.i), -(p1.j - START.j));
@@ -886,7 +928,7 @@
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     try { renderer.outputEncoding = THREE.sRGBEncoding; } catch (e) {}
-    try { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.78; } catch (e) {}
+    try { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.72; } catch (e) {}
     renderer.autoClear = true;
 
     scene = new THREE.Scene();
@@ -909,10 +951,10 @@
     pipCam = new THREE.PerspectiveCamera(44, 1, 1, 1200);
     pipCam.up.set(0, 0, -1);
 
-    scene.add(new THREE.HemisphereLight(0xc9d2d4, 0x1c2224, 0.95));
+    scene.add(new THREE.HemisphereLight(0xc9d2d4, 0x1c2224, 0.82));
     var key = new THREE.DirectionalLight(0xe9eff0, 0.95); key.position.set(-70, 120, 60); scene.add(key);
     var fill = new THREE.DirectionalLight(0x9fc6c9, 0.32); fill.position.set(80, 40, -90); scene.add(fill);
-    var fillS = new THREE.DirectionalLight(0x7f9aa3, 0.4); fillS.position.set(10, 40, -80); scene.add(fillS);
+    var fillS = new THREE.DirectionalLight(0x7f9aa3, 0.3); fillS.position.set(10, 40, -80); scene.add(fillS);
 
     buildWorld();
     loadSpiders();
@@ -1007,6 +1049,13 @@
     frames: function () { return FRAMES; },
     press: function (k, v) { keys[k] = v ? 1 : 0; },
     step: function (dt) { update(dt || 0.016); render(); },
+    sroom: function (k) {
+      var r = SPIDER_ROOMS[k]; if (!r) return null;
+      var od = openDirOf(r.i, r.j);
+      pos.x = cellX(r.i) + od.dx * 8.0; pos.z = cellZ(r.j) + od.dz * 8.0;
+      yaw = Math.atan2(od.dx, od.dz);
+      return { i: r.i, j: r.j, od: od };
+    },
     room: function (k) {
       var r = rooms[k]; if (!r) return null;
       var od = openDirOf(r.i, r.j);

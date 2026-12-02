@@ -139,6 +139,8 @@ let __hintVoice=null;
 // Озвучка подсказок: один канал на всю игру, новая фраза глушит предыдущую.
 window.playHintVoice=function(name,vol){
   if(!name)return;
+  // Подсказки озвучиваем только капитану: у игроков звук идёт со своих телефонов и даёт эхо.
+  if(!(window.NET&&window.NET.isCaptain&&window.NET.isCaptain()))return;
   try{
     if(__hintVoice){try{__hintVoice.pause();}catch(e){}}
     const a=new Audio('assets/voiceover/'+encodeURIComponent(name+'.mp3'));
