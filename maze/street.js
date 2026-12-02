@@ -432,16 +432,30 @@
     p.rotation.x = -Math.PI / 2; p.position.set(x, 0.055, z); scene.add(p);
   }
 
-  function bench(x, z) {
-    box(x, 0.52, z, 2.2, 0.09, 0.48, MAT.concrete);
-    box(x, 0.92, z - 0.22, 2.2, 0.55, 0.07, MAT.concrete);
-    [-0.9, 0.9].forEach(function (dx) { box(x + dx, 0.26, z, 0.08, 0.52, 0.42, MAT.metal); });
+  function bench(x, z, ry) {
+    var g = new THREE.Group();
+    for (var i = 0; i < 4; i++) {
+      var sl = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.05, 0.11), MAT.wood);
+      sl.position.set(0, 0.52, -0.21 + i * 0.14); g.add(sl);
+    }
+    for (var b = 0; b < 3; b++) {
+      var bk = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.11, 0.05), MAT.wood);
+      bk.position.set(0, 0.72 + b * 0.17, -0.27); g.add(bk);
+    }
+    [-0.9, 0.9].forEach(function (dx) {
+      var leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.52, 0.44), MAT.metal);
+      leg.position.set(dx, 0.26, 0); g.add(leg);
+      var arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.55, 0.06), MAT.metal);
+      arm.position.set(dx, 0.78, -0.27); arm.rotation.x = 0.12; g.add(arm);
+    });
+    g.position.set(x, 0, z); if (ry) g.rotation.y = ry; scene.add(g);
   }
   function bin(x, z) {
-    box(x, 0.38, z, 0.5, 0.75, 0.5, MAT.metal);
-    box(x, 0.78, z, 0.56, 0.06, 0.56, MAT.dark);
+    var b = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.22, 0.75, 10), MAT.metal);
+    b.position.set(x, 0.38, z); scene.add(b);
+    var lid = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.06, 10), MAT.dark);
+    lid.position.set(x, 0.78, z); scene.add(lid);
   }
-
   function tree(x, z) {
     var bark = MAT.bark;
     cyl(x, 3.1, z, 0.24, 6.2, bark);
@@ -490,6 +504,7 @@
     MAT.pipe = lam(0x232b2e);
     MAT.dark = lam(0x101719);
     MAT.door = lam(0x070b0d);
+    MAT.wood = lam(0x2a2118);
     MAT.bark = lam(0x1b1d1e);
     MAT.tyre = lam(0x0a0e10);
     MAT.car = lam(0x0d181b);
@@ -554,6 +569,9 @@
     anomalySpot(5.4, 0.15, -55, 1.25);
     anomalySpot(7.2, 0.15, -22, 1.05);
     anomalySpot(-10.2, 1.2, -33, 1.15);
+    bench(7.0, -8, -Math.PI / 2); bin(7.0, -10);
+    bench(-7.0, -18, Math.PI / 2); bin(-7.0, -16);
+    bench(7.0, -47, -Math.PI / 2); bin(7.0, -45);
     anomalyNest(9.6, -27, 1.4);
     anomalyNest(-9.6, -49, 1.3);
     vein(10.44, 0.9, -13.4, 2.6, 1);
@@ -564,6 +582,17 @@
     tealPool(7.2, -22, 4.5, 5.0, 0.4);
     tealPool(-9.6, -33, 3.5, 4.5, 0.32);
     tealPool(0, -30, 8, 10, 0.14);
+    // провода-перекидки между домами
+    var wireM = new THREE.LineBasicMaterial({ color: 0x0a0f11 });
+    [-8, -26, -44, -56].forEach(function (wz, wi) {
+      var pts = [];
+      for (var t = 0; t <= 12; t++) {
+        var u = t / 12;
+        var sag = Math.sin(u * Math.PI) * (1.1 + wi * 0.12);
+        pts.push(new THREE.Vector3(-10.4 + u * 20.8, 7.6 - sag - wi * 0.25, wz + u * 1.6));
+      }
+      scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireM));
+    });
     for (var hz = 0; hz < 4; hz++) {
       var hm = new THREE.SpriteMaterial({ map: GLOW, color: 0x1fb4a4, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.07 });
       var hs = new THREE.Sprite(hm); hs.scale.set(22, 5, 1); hs.position.set(0, 1.1, -12 - hz * 16); scene.add(hs);
