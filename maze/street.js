@@ -109,24 +109,26 @@
     var body = new THREE.Mesh(new THREE.BoxGeometry(d, h, w), [MAT.concrete, MAT.concrete, MAT.roof, MAT.concrete, sideM, sideM]);
     body.position.set(bodyX, h / 2, zc); scene.add(body);
     // фасад
-    var m = faceMat(tex, w, h - 4, tint);
+    var m = faceMat(tex, w, h - 3, tint);
     var ry = facing > 0 ? Math.PI / 2 : -Math.PI / 2;
-    var f = plane(sideX + facing * 0.03, 4 + (h - 4) / 2, zc, w, h - 4, m, ry);
-    // цоколь с витринами: стеклянная лента, рамы, козырёк, неон
-    box(sideX + facing * 0.18, 2.0, zc, 0.36, 4.0, w, MAT.plinth);
-    var gw = w - 3.2;
-    var gz = zc + 0.7;
-    plane(sideX + facing * 0.38, 1.55, gz, gw, 2.2, MAT.glass, ry);
-    var nf = Math.max(2, Math.round(gw / 2.6));
-    for (var mi = 0; mi <= nf; mi++) box(sideX + facing * 0.40, 1.55, gz - gw / 2 + gw * mi / nf, 0.05, 2.2, 0.07, MAT.metal);
-    box(sideX + facing * 0.39, 2.72, gz, 0.07, 0.09, gw + 0.2, MAT.metal);
-    box(sideX + facing * 0.38, 3.02, gz, 0.05, 0.06, gw, MAT.neon);
-    // козырёк
-    box(sideX + facing * 1.0, 3.30, gz, 1.55, 0.10, gw + 0.5, MAT.plinth);
-    box(sideX + facing * 1.75, 3.05, gz, 0.06, 0.55, gw + 0.5, MAT.plinth);
-    var dz = zc - w / 2 + 1.5;
-    box(sideX + facing * 0.38, 1.1, dz, 0.08, 2.2, 1.1, MAT.dark);
-    box(sideX + facing * 0.40, 2.35, dz, 0.10, 0.08, 1.4, MAT.metal);
+    var f = plane(sideX + facing * 0.03, 3 + (h - 3) / 2, zc, w, h - 3, m, ry);
+    // цоколь: подъезд, дверь, козырёк, окна первого этажа
+    box(sideX + facing * 0.18, 1.5, zc, 0.36, 3.0, w, MAT.plinth);
+    var dz = zc;
+    box(sideX + facing * 0.38, 1.35, dz, 0.04, 2.7, 1.9, MAT.dark);
+    box(sideX + facing * 0.40, 1.15, dz, 0.06, 2.25, 1.45, MAT.door);
+    box(sideX + facing * 0.41, 1.20, dz - 0.82, 0.10, 2.45, 0.10, MAT.metal);
+    box(sideX + facing * 0.41, 1.20, dz + 0.82, 0.10, 2.45, 0.10, MAT.metal);
+    box(sideX + facing * 0.41, 2.48, dz, 0.10, 0.10, 1.75, MAT.metal);
+    box(sideX + facing * 0.72, 2.85, dz, 1.35, 0.12, 2.6, MAT.concrete);
+    box(sideX + facing * 0.55, 0.10, dz, 1.0, 0.20, 2.3, MAT.curb);
+    box(sideX + facing * 0.44, 2.62, dz, 0.06, 0.08, 0.42, MAT.warmHead);
+    for (var wi = -1; wi <= 1; wi += 2) {
+      var wz = zc + w * 0.26 + wi * w * 0.14;
+      plane(sideX + facing * 0.38, 1.75, wz, 1.5, 1.15, MAT.glass, ry);
+      box(sideX + facing * 0.40, 1.15, wz, 0.06, 0.06, 1.7, MAT.metal);
+      box(sideX + facing * 0.40, 2.37, wz, 0.06, 0.06, 1.7, MAT.metal);
+    }
     // балконы: 2 колонки, этажи выше цоколя
     var floors = Math.max(2, Math.floor((h - 4) / 3.05));
     var cols = [zc - w * 0.24, zc + w * 0.24];
@@ -135,11 +137,10 @@
         var y = 4 + fl * 3.02;
         if (y + 1.2 > h) break;
         box(sideX + facing * 0.5, y, cols[c], 0.95, 0.12, 2.5, MAT.balcony);
-        box(sideX + facing * 1.0, y + 0.50, cols[c], 0.04, 0.90, 2.5, MAT.balconyGlass);
-        for (var bb = 0; bb < 5; bb++) box(sideX + facing * 1.02, y + 0.50, cols[c] - 1.0 + bb * 0.5, 0.04, 0.90, 0.05, MAT.metal);
-        box(sideX + facing * 1.0, y + 0.98, cols[c], 0.12, 0.07, 2.6, MAT.metal);
-        box(sideX + facing * 0.5, y + 0.50, cols[c] - 1.23, 0.95, 0.90, 0.05, MAT.balconyGlass);
-        box(sideX + facing * 0.5, y + 0.50, cols[c] + 1.23, 0.95, 0.90, 0.05, MAT.balconyGlass);
+        for (var bb = 0; bb < 6; bb++) box(sideX + facing * 1.0, y + 0.48, cols[c] - 1.05 + bb * 0.42, 0.04, 0.90, 0.04, MAT.metal);
+        box(sideX + facing * 1.0, y + 0.98, cols[c], 0.10, 0.06, 2.6, MAT.metal);
+        box(sideX + facing * 0.5, y + 0.48, cols[c] - 1.22, 0.95, 0.90, 0.04, MAT.metal);
+        box(sideX + facing * 0.5, y + 0.48, cols[c] + 1.22, 0.95, 0.90, 0.04, MAT.metal);
       }
     }
     // кондиционеры
@@ -195,16 +196,25 @@
       var sideM = faceMat(tex, d, h, 0xa8b1b4);
       var body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sideM, sideM, MAT.roof, MAT.concrete, MAT.concrete, MAT.concrete]);
       body.position.set(x + w / 2, h / 2, bodyZ); scene.add(body);
-      var m = faceMat(tex, w, h - 4, 0x8e989b);
+      var m = faceMat(tex, w, h - 3, 0x8e989b);
       var ry = facing > 0 ? 0 : Math.PI;
-      plane(x + w / 2, 4 + (h - 4) / 2, zFront + facing * 0.03, w, h - 4, m, ry);
-      box(x + w / 2, 2.0, zFront + facing * 0.18, w, 4, 0.30, MAT.plinth);
-      var gw2 = w - 3.0;
-      plane(x + w / 2, 1.55, zFront + facing * 0.38, gw2, 2.2, MAT.glass, ry);
-      var nf2 = Math.max(2, Math.round(gw2 / 2.6));
-      for (var mi2 = 0; mi2 <= nf2; mi2++) box(x + w / 2 - gw2 / 2 + gw2 * mi2 / nf2, 1.55, zFront + facing * 0.40, 0.05, 2.2, 0.07, MAT.metal);
-      box(x + w / 2, 3.02, zFront + facing * 0.38, gw2, 0.06, 0.05, MAT.neon);
-      box(x + w / 2, 3.30, zFront + facing * 1.0, gw2 + 0.4, 0.10, 1.5, MAT.plinth);
+      plane(x + w / 2, 3 + (h - 3) / 2, zFront + facing * 0.03, w, h - 3, m, ry);
+      box(x + w / 2, 1.5, zFront + facing * 0.18, w, 3, 0.30, MAT.plinth);
+      var dz2 = x + w / 2;
+      box(dz2, 1.35, zFront + facing * 0.38, 1.9, 2.7, 0.04, MAT.dark);
+      box(dz2, 1.15, zFront + facing * 0.40, 1.45, 2.25, 0.06, MAT.door);
+      box(dz2 - 0.82, 1.20, zFront + facing * 0.41, 0.10, 2.45, 0.10, MAT.metal);
+      box(dz2 + 0.82, 1.20, zFront + facing * 0.41, 0.10, 2.45, 0.10, MAT.metal);
+      box(dz2, 2.48, zFront + facing * 0.41, 1.75, 0.10, 0.10, MAT.metal);
+      box(dz2, 2.85, zFront + facing * 0.72, 2.6, 0.12, 1.35, MAT.concrete);
+      box(dz2, 0.10, zFront + facing * 0.55, 2.3, 0.20, 1.0, MAT.curb);
+      box(dz2, 2.62, zFront + facing * 0.44, 0.42, 0.08, 0.06, MAT.warmHead);
+      for (var wi2 = -1; wi2 <= 1; wi2 += 2) {
+        var wx2 = x + w / 2 + w * 0.24 + wi2 * w * 0.13;
+        plane(wx2, 1.75, zFront + facing * 0.38, 1.5, 1.15, MAT.glass, ry);
+        box(wx2, 1.15, zFront + facing * 0.40, 1.7, 0.06, 0.06, MAT.metal);
+        box(wx2, 2.37, zFront + facing * 0.40, 1.7, 0.06, 0.06, MAT.metal);
+      }
       box(x + w / 2, h + 0.4, zFront - facing * d / 2, w, 0.8, 0.28, MAT.concrete);
       x += w + 1.4;
       n++;
@@ -234,6 +244,17 @@
     if (warm) {
       var p = new THREE.PointLight(0xffb066, 0.8, 26); p.position.set(lx, 6.4, z); scene.add(p);
     }
+  }
+
+
+  function bench(x, z) {
+    box(x, 0.52, z, 2.2, 0.09, 0.48, MAT.concrete);
+    box(x, 0.92, z - 0.22, 2.2, 0.55, 0.07, MAT.concrete);
+    [-0.9, 0.9].forEach(function (dx) { box(x + dx, 0.26, z, 0.08, 0.52, 0.42, MAT.metal); });
+  }
+  function bin(x, z) {
+    box(x, 0.38, z, 0.5, 0.75, 0.5, MAT.metal);
+    box(x, 0.78, z, 0.56, 0.06, 0.56, MAT.dark);
   }
 
   function tree(x, z) {
@@ -278,11 +299,12 @@
     MAT.concrete = lam(0x3b464a);
     MAT.plinth = lam(0x0d1214);
     MAT.balcony = lam(0x0b1012);
-    MAT.metal = lam(0x2b3336);
+    MAT.metal = lam(0x0c1113);
     MAT.roof = lam(0x1c2528);
     MAT.ac = lam(0x2a3235);
     MAT.pipe = lam(0x232b2e);
     MAT.dark = lam(0x101719);
+    MAT.door = lam(0x070b0d);
     MAT.bark = lam(0x1b1d1e);
     MAT.tyre = lam(0x0a0e10);
     MAT.car = lam(0x0d181b);
@@ -291,17 +313,18 @@
     MAT.balconyGlass = new THREE.MeshLambertMaterial({ color: 0x041012, emissive: 0x041514, emissiveIntensity: 0.3, transparent: true, opacity: 0.36 });
     MAT.neon = new THREE.MeshBasicMaterial({ color: 0x1aa39c });
     MAT.lampHead = new THREE.MeshBasicMaterial({ color: 0xd8fbf6 });
+    MAT.warmHead = new THREE.MeshBasicMaterial({ color: 0xffd9a0 });
     MAT.warm = new THREE.MeshBasicMaterial({ color: 0xffc08a });
-    MAT.walk = phong(0x566266, walkTexture(), 6, 0x2c3a3e);
+    MAT.walk = phong(0x2a3438, walkTexture(), 6, 0x1d282c);
     MAT.glowMap = glowTexture();
 
     var roadTex = TEX.road.clone(); roadTex.needsUpdate = true; roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping; roadTex.repeat.set(26, 26);
-    MAT.road = phong(0x242e33, roadTex, 25, 0x33484c);
+    MAT.road = phong(0x1c2529, roadTex, 22, 0x2a3d40);
     var ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), MAT.road);
     ground.rotation.x = -Math.PI / 2; scene.add(ground);
 
     // тротуары и бордюры главной улицы (разрыв на перекрёстке)
-    MAT.curb = lam(0x4a565b);
+    MAT.curb = lam(0x20282b);
     [-1, 1].forEach(function (s) {
       box(s * 8.5, 0.075, -9, 4, 98, 0.15, MAT.walk);
       box(s * 8.5, 0.075, -87.5, 4, 25, 0.15, MAT.walk);
@@ -315,7 +338,7 @@
     box(45.2, 0.075, -73, 69.6, 4, 0.15, MAT.walk);
 
     // трамвайные рельсы
-    var railM = new THREE.MeshLambertMaterial({ color: 0x0a0e10 });
+    var railM = new THREE.MeshLambertMaterial({ color: 0x05080a });
     [-3.5, -1.98, 1.98, 3.5].forEach(function (x) {
       var r = box(x, 0.04, -30, 0.05, 0.04, 138, railM);
       box(x, 0.018, -30, 0.18, 0.035, 138, MAT.dark);
@@ -329,19 +352,9 @@
     rowX(-75, 1, -80, -11.5);
     rowX(-75, 1, 11.5, 80);
 
-    // аптека
-    box(9.5, 2.1, -45, 2.0, 4.2, 13.5, MAT.plinth);
-    plane(8.48, 1.55, -45, 12.6, 2.3, MAT.glass, -Math.PI / 2);
-    for (var mi = 0; mi < 6; mi++) box(8.44, 1.55, -39.6 - mi * 2.1, 0.06, 2.3, 0.09, MAT.metal);
-    box(8.47, 2.85, -45, 0.08, 0.22, 12.8, MAT.plinth);
-    box(8.46, 3.10, -45, 0.06, 0.07, 12.8, MAT.neon);
-    plane(8.44, 3.62, -45, 5.2, 1.05, new THREE.MeshBasicMaterial({ map: signTexture('АПТЕКА') }), -Math.PI / 2);
-    box(8.0, 3.05, -45, 1.2, 0.12, 13.2, MAT.plinth);
-    var sl = new THREE.PointLight(0x9ff4ec, 0.55, 20); sl.position.set(7.2, 3.0, -45); scene.add(sl);
-    var sw = new THREE.PointLight(0xffb066, 0.45, 16); sw.position.set(7.6, 2.4, -38); scene.add(sw);
 
     // фонари
-    lamp(-7.8, 2, false); lamp(7.8, -24, false); lamp(-7.8, -50, false); lamp(7.8, -50, true); lamp(-7.8, -57, true);
+    lamp(-7.8, 2, false); lamp(7.8, -24, false); lamp(-7.8, -50, false); lamp(7.8, -50, true); lamp(-7.8, -57, true); lamp(7.8, -57, false);
 
     // остановка, дерево, забор
     busStop();
@@ -349,6 +362,8 @@
     for (var i = 0; i < 8; i++) box(6.85, 0.8, -20 - i * 2.1, 0.06, 1.3, 0.06, MAT.metal);
     box(6.85, 1.32, -27.3, 0.05, 0.05, 15.2, MAT.metal);
     box(6.85, 0.82, -27.3, 0.05, 0.05, 15.2, MAT.metal);
+
+    
 
 
     // обломки, лужи, трещины
