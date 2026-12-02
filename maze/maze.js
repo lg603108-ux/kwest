@@ -5,7 +5,7 @@
   var N = 7, PITCH = 55, BLOCK = 34, ROAD = 21, HALF = BLOCK / 2;
   var CX = (N - 1) * PITCH / 2, CZ = CX;
   var START = { i: 0, j: 3 }, LAB = { i: 3, j: 3 };
-  var EYE = 1.72, SPEED = 4.2, BACK = 2.8, TURN = 2.0;
+  var EYE = 1.72, SPEED = 7.0, BACK = 4.6, TURN = 2.3;
   var TOTAL_CRY = 6;
 
   var canvas = document.getElementById('c');
@@ -26,6 +26,10 @@
   var rects = [], rooms = [], crystals = [];
   var collected = 0, doorOpen = false;
   var MARKERS = null, DOT = null, PATH = [];
+  var RUNNER3D = null, RUNNER_MIXER = null, RUNNER_READY = false;
+  var mapZoom = 1, mapTX = 0, mapTZ = 0;
+  var TRAIL_PTS = [], trailGeo = null, trailLine = null, trailArr = null, trailT = 0;
+  var ROUTE_LINE = null, ROUTE_GROUP = null, routeCellKey = '';
   var seed = 20261201, FRAMES = 0;
 
   function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
@@ -694,27 +698,53 @@
     // маркеры карты
     MARKERS = new THREE.Group(); scene.add(MARKERS);
     DOT = new THREE.Group();
-    var dplane = new THREE.Mesh(new THREE.PlaneGeometry(44, 58),
-      new THREE.MeshBasicMaterial({ map: personTex(), transparent: true, depthTest: false, depthWrite: false }));
-    dplane.rotation.x = -Math.PI / 2; dplane.position.y = 0.25; dplane.renderOrder = 30; DOT.add(dplane);
-    var dring = new THREE.Mesh(new THREE.RingGeometry(8.5, 9.8, 36),
-      new THREE.MeshBasicMaterial({ color: 0x2fd7c9, transparent: true, opacity: 0.65, depthWrite: false, side: THREE.DoubleSide }));
-    dring.rotation.x = -Math.PI / 2; dring.position.y = 0.2; dring.renderOrder = 20; DOT.add(dring);
-    var darrow = new THREE.Mesh(new THREE.PlaneGeometry(30, 42),
-      new THREE.MeshBasicMaterial({ map: arrowTex(), transparent: true, depthTest: false, depthWrite: false }));
-    darrow.rotation.set(-Math.PI / 2, 0, 0); darrow.position.set(0, 0.36, -52); darrow.renderOrder = 31; DOT.add(darrow);
+    var dring = new THREE.Mesh(new THREE.RingGeometry(9.5, 10.8, 36),
+      new THREE.MeshBasicMaterial({ color: 0x2fd7c9, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }));
+    dring.rotation.x = -Math.PI / 2; dring.position.y = 0.2; DOT.add(dring);
+    var darrow = new THREE.Mesh(new THREE.PlaneGeometry(14, 20),
+      new THREE.MeshBasicMaterial({ map: arrowTex(), transparent: true, depthTest: true, depthWrite: false }));
+    darrow.rotation.set(-Math.PI / 2, 0, 0); darrow.position.set(0, 0.34, -21); darrow.renderOrder = 22; DOT.add(darrow);
     DOT.userData.arrow = darrow;
     var dlabel = mapLabel('БЕГУН');
-    dlabel.scale.set(11, 2.3, 1); dlabel.position.set(0, 15, 0); DOT.add(dlabel);
+    dlabel.scale.set(12, 2.5, 1); dlabel.position.set(0, 15, 0); DOT.add(dlabel);
     DOT.position.set(pos.x, 0, pos.z); MARKERS.add(DOT);
 
-    for (var ss = 0; ss < SPIDERS.length; ss++) {
+    // 3D-фигурка бегуна (вид сверху на карте)
+    (function () {
+      var rl = new THREE.GLTFLoader();
+      rl.load('../assets/task07/runner_running.glb', function (gltf) {
+        var model = gltf.scene;
+        model.updateMatrixWorld(true);
+        var bb = new THREE.Box3().setFromObject(model), sz = new THREE.Vector3();
+        bb.getSize(sz);
+        var k = 12.0 / Math.max(0.001, sz.y * 20);
+        k = Math.max(0.05, Math.min(700, k));
+        model.scale.setScalar(k);
+        model.position.set(-(bb.min.x + bb.max.x) / 2 * k, -bb.min.y * k, -(bb.min.z + bb.max.z) / 2 * k);
+        model.rotation.y = Math.PI;
+        model.traverse(function (o) { if (o.isMesh) o.frustumCulled = false; });
+        DOT.add(model);
+        RUNNER3D = model; RUNNER_READY = true;
+        window.__runnerInfo = { sz: [sz.x, sz.y, sz.z], k: k };
+        window.__runner3d = 'ok';
+      }, undefined, function () { window.__runner3d = 'err'; });
+    })();
+
+    // след бегуна
+    trailArr = new Float32Array(240 * 3);
+    trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailArr, 3));
+    trailGeo.setDrawRange(0, 0);
+    trailLine = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0x3fe8da, transparent: true, opacity: 0.55 }));
+    trailLine.frustumCulled = false; MARKERS.add(trailLine);
+
+for (var ss = 0; ss < SPIDERS.length; ss++) {
       var sx2 = cellX(SPIDERS[ss].i), sz3 = cellZ(SPIDERS[ss].j);
       var smesh = new THREE.Mesh(new THREE.PlaneGeometry(30, 30),
-        new THREE.MeshBasicMaterial({ map: spiderIcon(), transparent: true, depthTest: false, depthWrite: false }));
+        new THREE.MeshBasicMaterial({ map: spiderIcon(), transparent: true, depthTest: true, depthWrite: false }));
       smesh.rotation.x = -Math.PI / 2; smesh.position.set(sx2, 1.2, sz3);
       smesh.renderOrder = 25; MARKERS.add(smesh);
-      var sglow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x2fd7c9, transparent: true, depthTest: false, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.45 }));
+      var sglow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x2fd7c9, transparent: true, depthTest: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.45 }));
       sglow.scale.set(16, 16, 1); sglow.position.set(sx2, 3.5, sz3); sglow.renderOrder = 24; MARKERS.add(sglow);
     }
     for (var c2 = 0; c2 < crystals.length; c2++) {
@@ -915,6 +945,61 @@
     }
   }
 
+
+  function cellAt(x, z) {
+    var i = Math.round((x + CX) / PITCH), j = Math.round((z + CZ) / PITCH);
+    i = Math.max(0, Math.min(N - 1, i)); j = Math.max(0, Math.min(N - 1, j));
+    return { i: i, j: j };
+  }
+  function bfsFrom(si, sj) {
+    var prev = {}, q = [{ i: si, j: sj }], seen = {};
+    seen[si + ',' + sj] = 1;
+    while (q.length) {
+      var c = q.shift();
+      if (c.i === LAB.i && c.j === LAB.j) break;
+      var a = nbrs(c.i, c.j);
+      for (var k = 0; k < a.length; k++) {
+        var n = a[k], key = n.i + ',' + n.j;
+        if (seen[key]) continue;
+        seen[key] = 1; prev[key] = c; q.push(n);
+      }
+    }
+    var path = [], at = { i: LAB.i, j: LAB.j };
+    if (!seen[LAB.i + ',' + LAB.j]) return [];
+    while (at) { path.unshift(at); if (at.i === si && at.j === sj) break; at = prev[at.i + ',' + at.j]; }
+    return path;
+  }
+  function updateRoute() {
+    var c = cellAt(pos.x, pos.z), key = c.i + ',' + c.j;
+    if (key === routeCellKey) return;
+    routeCellKey = key;
+    var p = bfsFrom(c.i, c.j);
+    if (!p.length) { if (ROUTE_LINE) ROUTE_LINE.visible = false; return; }
+    var pts = [];
+    for (var i = 0; i < p.length; i++) pts.push(new THREE.Vector3(cellX(p[i].i), 0.5, cellZ(p[i].j)));
+    if (ROUTE_GROUP) MARKERS.remove(ROUTE_GROUP);
+    ROUTE_GROUP = new THREE.Group();
+    for (var di = 1; di < p.length; di++) {
+      var nxt = p[Math.min(p.length - 1, di + 1)];
+      var dx = cellX(nxt.i) - cellX(p[di].i), dz = cellZ(nxt.j) - cellZ(p[di].j);
+      var yaw = Math.atan2(dx, dz);
+      var ar = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 6.5),
+        new THREE.MeshBasicMaterial({ map: arrowTex(), color: 0xe6ffff, transparent: true, depthWrite: false, opacity: 0.95 }));
+      ar.rotation.set(-Math.PI / 2, 0, -yaw);
+      ar.position.set(cellX(p[di].i), 0.8, cellZ(p[di].j));
+      ar.renderOrder = 20;
+      ROUTE_GROUP.add(ar);
+    }
+    MARKERS.add(ROUTE_GROUP);
+  }
+  function applyMapCam() {
+    mapZoom = Math.max(0.5, Math.min(2.8, mapZoom));
+    mapTX = Math.max(-170, Math.min(170, mapTX));
+    mapTZ = Math.max(-170, Math.min(170, mapTZ));
+    mapCam.position.set(mapTX, 460 * mapZoom, mapTZ + 370 * mapZoom);
+    mapCam.lookAt(mapTX, 0, mapTZ);
+  }
+
   // ——— ходьба ———
   function walkable(x, z) {
     if (x < -CX - 10.4 || x > CX + 10.4 || z < -CZ - 10.4 || z > CZ + 10.4) return false;
@@ -955,6 +1040,17 @@
         ar.rotation.set(-Math.PI / 2, 0, back ? Math.PI : 0);
       }
     }
+    if (RUNNER_MIXER) RUNNER_MIXER.update(dt);
+    trailT += dt;
+    if (trailT > 0.18 && trailGeo) {
+      trailT = 0;
+      TRAIL_PTS.push(pos.x, 0.42, pos.z);
+      if (TRAIL_PTS.length > 240 * 3) TRAIL_PTS.splice(0, 3);
+      for (var ti = 0; ti < TRAIL_PTS.length; ti++) trailArr[ti] = TRAIL_PTS[ti];
+      trailGeo.attributes.position.needsUpdate = true;
+      trailGeo.setDrawRange(0, TRAIL_PTS.length / 3);
+    }
+    updateRoute();
 
     for (var i = 0; i < crystals.length; i++) {
       var c = crystals[i];
@@ -1047,6 +1143,7 @@
       pipCam.lookAt(pos.x, 0, pos.z);
       setMode(true); renderPip(pipCam, px, py, s, s);
     } else if (VIEW === 'map') {
+      applyMapCam();
       setMode(true); renderView(mapCam, 0, 0, w, h);
     } else {
       setMode(false); renderView(camera, 0, 0, w, h);
@@ -1056,6 +1153,12 @@
   // ——— сборка ———
   function start() {
     makeMaze();
+    if (deg(START.i, START.j) <= 1) {
+      if (START.i < N - 1) openE[START.i][START.j] = true;
+      else if (START.j < N - 1) openN[START.i][START.j + 1] = true;
+      else if (START.i > 0) openE[START.i - 1][START.j] = true;
+      else if (START.j > 0) openN[START.i][START.j] = true;
+    }
     var path = bfs();
     PATH = path.map(function (p) { return { i: p.i, j: p.j }; });
     if (path.length < 2) { note.textContent = 'Лабиринт не связался'; return; }
@@ -1067,7 +1170,7 @@
     yaw = Math.atan2(-(p1.i - START.i), -(p1.j - START.j));
 
     renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setPixelRatio(Math.min(1.35, window.devicePixelRatio || 1));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     try { renderer.outputEncoding = THREE.sRGBEncoding; } catch (e) {}
     try { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.7; } catch (e) {}
@@ -1113,7 +1216,7 @@
     var tAnim = performance.now() / 1000;
     FRAMES++;
     requestAnimationFrame(tick);
-    var dt = Math.min(0.05, clock.getDelta());
+    var dt = Math.min(0.09, clock.getDelta());
     update(dt);
     if (RAIN) {
       var rp = RAIN.geometry.attributes.position;
@@ -1201,7 +1304,54 @@
     function done() { if (--left === 0) { if (failed) note.textContent = 'Часть текстур не загрузилась'; cb(failed); } }
   }
 
+
+  (function () {
+    var pointers = {}, pinch0 = 0, last = null;
+    function isMap() { return VIEW === 'map'; }
+    canvas.addEventListener('wheel', function (e) {
+      if (!isMap()) return;
+      e.preventDefault();
+      mapZoom *= (1 + e.deltaY * 0.0012);
+      applyMapCam();
+    }, { passive: false });
+    canvas.addEventListener('pointerdown', function (e) {
+      if (!isMap()) return;
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      var ids = Object.keys(pointers);
+      if (ids.length === 2) {
+        var a = pointers[ids[0]], b = pointers[ids[1]];
+        pinch0 = Math.hypot(a.x - b.x, a.y - b.y);
+      }
+      last = { x: e.clientX, y: e.clientY };
+    });
+    canvas.addEventListener('pointermove', function (e) {
+      if (!isMap() || !pointers[e.pointerId]) return;
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(pointers);
+      if (ids.length >= 2) {
+        var a = pointers[ids[0]], b = pointers[ids[1]];
+        var d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch0 > 0) mapZoom *= pinch0 / d;
+        pinch0 = d; applyMapCam();
+      } else if (last) {
+        var dx = e.clientX - last.x, dy = e.clientY - last.y;
+        mapTX -= dx * 0.9 * mapZoom;
+        mapTZ -= dy * 0.9 * mapZoom;
+        applyMapCam();
+      }
+      last = { x: e.clientX, y: e.clientY };
+    });
+    function up(e) { delete pointers[e.pointerId]; last = null; pinch0 = 0; }
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    var zin = document.getElementById('zin'), zout = document.getElementById('zout');
+    if (zin) zin.addEventListener('click', function () { mapZoom /= 1.3; applyMapCam(); });
+    if (zout) zout.addEventListener('click', function () { mapZoom *= 1.3; applyMapCam(); });
+  })();
+
   window.__maze = {
+    zoom: function (z, tx, tz) { if (typeof z === 'number') mapZoom = z; if (typeof tx === 'number') mapTX = tx; if (typeof tz === 'number') mapTZ = tz; applyMapCam(); },
     pos: function (x, z, y) { pos.x = x; pos.z = z; if (typeof y === 'number') yaw = y; },
     view: function (v) { VIEW = v; SPLIT = (v === 'split'); document.body.classList.toggle('map', v === 'map'); },
     keys: function () { return keys; },

@@ -40,6 +40,8 @@ html,body{margin:0;height:100%;background:#0d1518;overflow:hidden;
   color:#dff7f4;opacity:0;transition:opacity .2s;pointer-events:none;z-index:5}
 #msg.show{opacity:1}
 #fs{font-size:16px;padding:10px 12px}
+#zin,#zout{display:none;padding:10px 12px;font-size:16px}
+body.map #zin,body.map #zout{display:block}
 #note{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
   background:rgba(6,14,17,.93);border:1px solid rgba(190,245,245,.3);border-radius:12px;
   padding:16px 22px;font-size:14px;color:#cfeceb}
