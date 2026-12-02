@@ -27,12 +27,36 @@
     <div id="side">
       <button id="mapBtn">КАРТА</button>
       <button id="splitBtn">ПРОВЕРКА</button>
+      <button id="fs" title="На весь экран">⛶</button>
     </div>
+    <div id="msg"></div>
     <div id="note">Строим лабиринт…</div>
   </div>
 </div>
 <script src="../vendor/three.min.js"></script>
 <script src="../vendor/GLTFLoader.js"></script>
 <script src="maze.js"></script>
+<script>
+(function () {
+  var fs = document.getElementById('fs');
+  function go() {
+    var d = document.documentElement;
+    if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen().catch(function () {});
+    if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {});
+  }
+  fs.addEventListener('click', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
+    else go();
+  });
+  if (window.matchMedia && matchMedia('(pointer:coarse)').matches) {
+    var once = function () {
+      if (!document.fullscreenElement) go();
+      document.removeEventListener('pointerdown', once);
+    };
+    document.addEventListener('pointerdown', once);
+  }
+})();
+</script>
 </body>
 </html>
