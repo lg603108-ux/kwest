@@ -197,6 +197,12 @@
       var ev = document.createElement('canvas'); ev.width = cw; ev.height = ch;
       var ge = ev.getContext('2d'); ge.fillStyle = '#000'; ge.fillRect(0, 0, cw, ch);
       g.fillStyle = pal[v]; g.fillRect(0, 0, cw, ch);
+      var wallImg = TEX.f0 && TEX.f0.image;
+      if (wallImg) {
+        g.globalAlpha = 0.5;
+        try { g.drawImage(wallImg, 12, 12, 56, 56, 0, 0, cw, ch); } catch (e) {}
+        g.globalAlpha = 1;
+      }
       for (var n1 = 0; n1 < 220; n1++) {
         g.fillStyle = 'rgba(0,0,0,' + (0.02 + Math.random() * 0.05).toFixed(3) + ')';
         g.fillRect(Math.random() * cw, Math.random() * ch, Math.random() * 22, Math.random() * 4);
@@ -215,6 +221,15 @@
             var halo = g.createRadialGradient(wx + ww / 2, wy + wh / 2, ww * 0.2, wx + ww / 2, wy + wh / 2, ww * 1.5);
             halo.addColorStop(0, 'rgba(55,235,220,0.32)'); halo.addColorStop(1, 'rgba(55,235,220,0)');
             g.fillStyle = halo; g.fillRect(wx - ww, wy - wh, ww * 3, wh * 3);
+          }
+          if (r === rows - 1 && (c === 1 || c === 2) && Math.random() < 0.7) {
+            var dw = cell * 0.34, dh = cell * 0.88;
+            var dx0 = ox + cell * 0.33, dy0 = ch - dh;
+            g.fillStyle = '#070b0d'; g.fillRect(dx0, dy0, dw, dh);
+            g.strokeStyle = '#55636a'; g.lineWidth = 3; g.strokeRect(dx0, dy0, dw, dh);
+            g.fillStyle = '#1b2427'; g.fillRect(dx0 - 6, dy0 - 6, dw + 12, 6);
+            g.fillStyle = '#ffd9a0'; g.fillRect(dx0 + dw / 2 - 4, dy0 - 10, 8, 4);
+            continue;
           }
           g.fillStyle = '#141b1e'; g.fillRect(wx - 3, wy - 3, ww + 6, wh + 6);
           g.fillStyle = '#3f4c51'; g.fillRect(wx, wy, ww, wh);
@@ -241,6 +256,12 @@
           g.fillRect(wx + ww / 2 - 1, wy + 3, 2, wh - 6);
           g.fillRect(wx + 3, wy + wh / 2 - 1, ww - 6, 2);
           g.fillStyle = '#46525a'; g.fillRect(wx - 4, wy + wh + 2, ww + 8, 4);
+          if (Math.random() < 0.32) {
+            g.fillStyle = '#161e21'; g.fillRect(wx - 5, wy + wh + 6, ww + 10, 7);
+            g.fillStyle = 'rgba(6,14,16,.85)'; g.fillRect(wx - 3, wy + wh - 13, ww + 6, 17);
+            g.fillStyle = '#2b3437';
+            for (var bb = 0; bb <= 4; bb++) g.fillRect(wx - 1 + bb * (ww - 2) / 4, wy + wh - 13, 2, 17);
+          }
         }
       }
       var t = new THREE.CanvasTexture(cv); t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -275,6 +296,14 @@
     try { t.encoding = THREE.sRGBEncoding; } catch (e) {}
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(14, 14);
     return t;
+  }
+  function shadowTex() {
+    var sz = 128, cv = document.createElement('canvas'); cv.width = cv.height = sz;
+    var g = cv.getContext('2d');
+    var rg = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    rg.addColorStop(0, 'rgba(0,0,0,.72)'); rg.addColorStop(0.55, 'rgba(0,0,0,.35)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, sz, sz);
+    return new THREE.CanvasTexture(cv);
   }
   function glowTex() {
     var s = 128, cv = document.createElement('canvas'); cv.width = cv.height = s;
@@ -537,8 +566,9 @@
       }
     }
     function buildCourt(x, z, od) {
+      var at = TEX.road.clone(); at.needsUpdate = true; at.wrapS = at.wrapT = THREE.RepeatWrapping; at.repeat.set(4, 4);
       var court = new THREE.Mesh(new THREE.PlaneGeometry(17, 17),
-        new THREE.MeshPhongMaterial({ map: stoneTex(), color: 0x4a565a, shininess: 34, specular: 0x3a5a5e }));
+        new THREE.MeshPhongMaterial({ map: at, color: 0x373f43, shininess: 30, specular: 0x40595d }));
       court.rotation.x = -Math.PI / 2; court.position.set(x, 0.13, z); WORLD.add(court);
       var ag = new THREE.Group(); ag.position.set(x + od.dx * 8.4, 0, z + od.dz * 8.4);
       if (od.dx) ag.rotation.y = Math.PI / 2;
@@ -564,8 +594,6 @@
       pole2.position.set(yardLampX, 2.8, yardLampZ); WORLD.add(pole2);
       var head2 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.24), warmM);
       head2.position.set(yardLampX, 5.55, yardLampZ); WORLD.add(head2);
-      var lampGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffc98a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }));
-      lampGlow.scale.set(3.4, 3.4, 1); lampGlow.position.set(yardLampX, 5.55, yardLampZ); WORLD.add(lampGlow);
       var yardLight = new THREE.PointLight(0xffc98a, 0.75, 22);
       yardLight.position.set(yardLampX, 5.3, yardLampZ); WORLD.add(yardLight);
     }
@@ -575,18 +603,18 @@
       buildCourt(x, z, od);
       var ped = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.8, 0.72, 8), stone);
       ped.position.set(x, 0.36, z); WORLD.add(ped);
-      var cap = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 2.0), stoneTop);
+      var cpx = -od.dz, cpz = od.dx;
+      var cap = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 3.1), stoneTop);
       cap.position.set(x, 0.79, z); WORLD.add(cap);
-      addRect(x, z, 1.7, 1.2);
+      addRect(x, z, 1.2, 1.7);
       for (var ci = 0; ci < 2; ci++) {
-        var cx2 = x + (ci ? -1.05 : 1.05);
-        var cg = new THREE.Group(); cg.position.set(cx2, 2.25, z); WORLD.add(cg);
+        var cx2 = x + cpx * (ci ? -1.05 : 1.05);
+        var cz2 = z + cpz * (ci ? -1.05 : 1.05);
+        var cg = new THREE.Group(); cg.position.set(cx2, 2.25, cz2); WORLD.add(cg);
         var shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0),
-          new THREE.MeshPhongMaterial({ color: 0x23c9c0, emissive: 0x0d6b66, emissiveIntensity: 1.0, shininess: 50, specular: 0x7ff2e8, transparent: true, opacity: 0.92 }));
+          new THREE.MeshPhongMaterial({ color: 0x0e7f77, emissive: 0x064a46, emissiveIntensity: 0.7, shininess: 50, specular: 0x5fe8dd, transparent: true, opacity: 0.9 }));
         shard.scale.set(1, 2.3, 1); cg.add(shard);
-        var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0x30e5dc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.42 }));
-        sp.scale.set(3.8, 3.8, 1); cg.add(sp);
-        crystals.push({ x: cx2, z: z, mesh: cg, got: false, i: r.i, j: r.j });
+        crystals.push({ x: cx2, z: cz2, mesh: cg, got: false, i: r.i, j: r.j });
       }
     }
     for (var sk = 0; sk < SPIDER_ROOMS.length; sk++) {
@@ -795,14 +823,15 @@
           root.position.set(-(bb.min.x + bb.max.x) / 2 * k, -(bb.min.y) * k, -(bb.min.z + bb.max.z) / 2 * k);
           var wrap = new THREE.Group(); wrap.add(root);
           var od = openDirOf(r.i, r.j);
-          wrap.position.set(cellX(r.i), 0, cellZ(r.j));
+          wrap.position.set(cellX(r.i), -0.35, cellZ(r.j));
           wrap.rotation.y = Math.atan2(od.dx, od.dz) + Math.PI / 2;
           WORLD.add(wrap);
           window.__spiders3d.push(wrap);
           window.__spiderStatus = 'ok';
-          var sg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x2fd7c9, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.45 }));
-          sg.scale.set(9, 9, 1); sg.position.set(cellX(r.i), 2.4, cellZ(r.j)); WORLD.add(sg);
-          var sl = new THREE.PointLight(0x2fd7c9, 1.0, 22); sl.position.set(cellX(r.i), 2.2, cellZ(r.j)); WORLD.add(sl);
+          var sl = new THREE.PointLight(0x9ff4ec, 0.5, 16); sl.position.set(cellX(r.i), 4.5, cellZ(r.j)); WORLD.add(sl);
+          var shadow = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5),
+            new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false, opacity: 0.5 }));
+          shadow.rotation.x = -Math.PI / 2; shadow.position.set(cellX(r.i), 0.16, cellZ(r.j)); WORLD.add(shadow);
         }, undefined, function (e) { window.__spiderStatus = 'err ' + (e && (e.message || e.type) || e); });
       })(SPIDERS[si]);
     }
