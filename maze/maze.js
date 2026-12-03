@@ -8,7 +8,7 @@
   var START = { i: 0, j: 0 }, LAB = { i: 4, j: 4 };
   var EYE = 1.72, SPEED = 9.6, BACK = 6.4, TURN = 1.6;
   var TOTAL_CRY = 6;
-  var HAZARDS = [], hazMsgT = 0, hazBlock = '';
+  var HAZARDS = [], hazMsgT = 0, hazBlock = '', viewY = 0, fellMsg = false;
   var TUNNELS = [], turnVel = 0, hintT = 0;
   var DOOR = null, WIN = false;
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -225,16 +225,18 @@
   }
   function planHazards() {
     HAZARDS = [];
-    var types = ['pit', 'debris', 'pipe'];
-    for (var k = 5; k < PATH.length - 4; k += 6) {
-      var c = PATH[k];
-      var nearTun = false;
+    for (var ti = 0; ti < TUNNELS.length; ti++) {
+      var t = TUNNELS[ti];
+      HAZARDS.push({ type: 'pit', i: -1, j: -1, x: t.horiz ? t.s0 + 23 : t.cside, z: t.horiz ? t.cside : t.s0 + 23, t: t });
+    }
+    for (var k = 6; k < PATH.length - 5; k += 7) {
+      var c = PATH[k], nearTun = false;
       for (var q = 0; q < TUNNELS.length; q++) {
         var t0 = TUNNELS[q];
         if ((c.i === t0.a.i && c.j === t0.a.j) || (c.i === t0.b.i && c.j === t0.b.j)) nearTun = true;
       }
       if (nearTun) continue;
-      HAZARDS.push({ i: c.i, j: c.j, x: cellX(c.i), z: cellZ(c.j), type: types[Math.floor(k / 6) % 3] });
+      HAZARDS.push({ type: 'fall', i: c.i, j: c.j, x: cellX(c.i), z: cellZ(c.j), t: 0, hitDone: false });
     }
     window.__haz = HAZARDS;
   }
@@ -635,6 +637,9 @@
         else rect(t.cside, t.s0 + sCenter, 6.4, 13.4);
       });
     }
+    for (var hh = 0; hh < HAZARDS.length; hh++) {
+      if (HAZARDS[hh].type === 'pit') rect(HAZARDS[hh].x, HAZARDS[hh].z, 5.2, 5.2);
+    }
     var tx = texFrom(cv); tx.needsUpdate = true; return tx;
   }
   function buildTunnels() {
@@ -697,7 +702,8 @@
       box(CL, 0.35, 5.0, CS, 0, -8.35, concMat(CL, 5));
       box(CL, 3.2, 0.4, CS, -2.4, -6.9, brickMat(CL, 3.2));
       box(CL, 3.2, 0.4, CS, 2.4, -6.9, brickMat(CL, 3.2));
-      box(CL, 0.35, 5.4, CS, 0, -5.15, concMat(CL, 5.4));
+      box(3, 0.35, 5.4, 19.5, 0, -5.15, concMat(3, 5.4));
+      box(12, 0.35, 5.4, 31, 0, -5.15, concMat(12, 5.4));
       // пилястры
       for (var pz = 19; pz < 36; pz += 3) {
         [-1, 1].forEach(function (sd) { box(0.35, 3.2, 0.4, pz, sd * 2.25, -6.9, pilMat); });
@@ -774,41 +780,36 @@
   function buildHazards() {
     var conc = new THREE.MeshLambertMaterial({ color: 0x2b3337 });
     var conc2 = new THREE.MeshLambertMaterial({ color: 0x161d20 });
-    var warnM = new THREE.MeshBasicMaterial({ color: 0xbfa27a });
+    var warnM = new THREE.MeshBasicMaterial({ color: 0xd8c08a, transparent: true, opacity: 0.8, depthWrite: false });
     HAZARDS.forEach(function (h) {
       if (h.type === 'pit') {
-        var hole = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 5.8), new THREE.MeshBasicMaterial({ color: 0x010304 }));
-        hole.rotation.x = -Math.PI / 2; hole.position.set(h.x, 0.045, h.z); WORLD.add(hole);
-        [[0, 2.95, 6.4, 0.35], [0, -2.95, 6.4, 0.35], [2.95, 0, 0.35, 6.4], [-2.95, 0, 0.35, 6.4]].forEach(function (e) {
-          var rim = new THREE.Mesh(new THREE.BoxGeometry(e[2], 0.3, e[3]), conc2);
-          rim.position.set(h.x + e[0], 0.15, h.z + e[1]); WORLD.add(rim);
+        [[0, 2.9], [0, -2.9], [2.9, 0], [-2.9, 0]].forEach(function (e) {
+          var rim = new THREE.Mesh(new THREE.BoxGeometry(e[0] ? 0.4 : 6.2, 0.35, e[1] ? 0.4 : 6.2), conc2);
+          rim.position.set(h.x + e[0], 0.18, h.z + e[1]); WORLD.add(rim);
         });
-        for (var d = 0; d < 5; d++) {
-          var bs = 0.5 + rnd() * 0.9;
+        for (var d = 0; d < 4; d++) {
+          var bs = 0.5 + rnd() * 0.8;
           var ch = new THREE.Mesh(new THREE.BoxGeometry(bs, bs * 0.7, bs), d % 2 ? conc : conc2);
-          ch.position.set(h.x + (rnd() < 0.5 ? -3.4 : 3.4) + (rnd() - 0.5), bs * 0.35, h.z + (rnd() - 0.5) * 5.2);
+          ch.position.set(h.x + (rnd() < 0.5 ? -3.4 : 3.4), bs * 0.35, h.z + (rnd() - 0.5) * 5);
           ch.rotation.set(rnd(), rnd() * 3, rnd()); WORLD.add(ch);
         }
-        var wl = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.14, 0.2), warnM);
-        wl.position.set(h.x, 0.55, h.z - 3.3); WORLD.add(wl);
-      } else if (h.type === 'debris') {
-        for (var r2 = 0; r2 < 7; r2++) {
-          var rw = 1.4 + rnd() * 2.6, rh = 0.7 + rnd() * 1.5, rd = 1.2 + rnd() * 2.2;
-          var rk = new THREE.Mesh(new THREE.BoxGeometry(rw, rh, rd), r2 % 3 ? conc : conc2);
-          rk.position.set(h.x + (rnd() - 0.5) * 4.6, rh / 2 - 0.1, h.z + (rnd() - 0.5) * 2.2);
-          rk.rotation.set((rnd() - 0.5) * 0.5, rnd() * 3, (rnd() - 0.5) * 0.5); WORLD.add(rk);
-        }
-        var wl2 = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.14, 0.2), warnM);
-        wl2.position.set(h.x, 2.2, h.z - 2.4); WORLD.add(wl2);
       } else {
-        var pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 6.6, 12), conc2);
-        pipe.rotation.z = Math.PI / 2; pipe.position.set(h.x, 1.22, h.z); WORLD.add(pipe);
-        [-3.1, 3.1].forEach(function (sd) {
-          var sup = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.5, 0.3), conc);
-          sup.position.set(h.x + sd, 0.75, h.z); WORLD.add(sup);
-        });
-        var wl3 = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.14, 0.2), warnM);
-        wl3.position.set(h.x, 1.75, h.z - 0.4); WORLD.add(wl3);
+        // падающие обломки: блок сверху и метка-предупреждение на земле
+        var g = new THREE.Group();
+        var slab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.1, 3.0), conc);
+        g.add(slab);
+        var slab2 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.8, 1.8), conc2);
+        slab2.position.set(0.4, 0.9, 0.2); slab2.rotation.y = 0.5; g.add(slab2);
+        for (var rb = 0; rb < 3; rb++) {
+          var rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 4), new THREE.MeshLambertMaterial({ color: 0x11171a }));
+          rod.position.set((rnd() - 0.5) * 2, 0.9, (rnd() - 0.5) * 2);
+          rod.rotation.set((rnd() - 0.5) * 1.2, rnd() * 3, (rnd() - 0.5) * 1.2); g.add(rod);
+        }
+        g.position.set(h.x, 16, h.z); WORLD.add(g); h.mesh = g;
+        var ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 2.4, 28), warnM.clone());
+        ring.rotation.x = -Math.PI / 2; ring.position.set(h.x, 0.12, h.z); ring.visible = false; WORLD.add(ring); h.warn = ring;
+        var shadow = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, opacity: 0.5, depthWrite: false }));
+        shadow.rotation.x = -Math.PI / 2; shadow.position.set(h.x, 0.1, h.z); WORLD.add(shadow); h.shadow = shadow;
       }
     });
   }
@@ -1400,14 +1401,6 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   // ——— ходьба ———
   function walkable(x, z) {
     if (x < -CX - 10.4 || x > CX + 10.4 || z < -CZ - 10.4 || z > CZ + 10.4) return false;
-    for (var hi = 0; hi < HAZARDS.length; hi++) {
-      var hz = HAZARDS[hi];
-      if (Math.abs(x - hz.x) < 2.7 && Math.abs(z - hz.z) < 2.7) {
-        if (hz.type === 'pipe') { if (duckT > 0.12) return true; hazBlock = 'pipe'; return false; }
-        if (jumpT > 0.12) return true;
-        hazBlock = hz.type; return false;
-      }
-    }
     for (var i = 0; i < rects.length; i++) {
       var r = rects[i];
       if (Math.abs(x - r.x) < r.hx + 0.45 && Math.abs(z - r.z) < r.hz + 0.45) return false;
@@ -1436,6 +1429,31 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         tMove += dt;
       }
     }
+    for (var fi = 0; fi < HAZARDS.length; fi++) {
+      var fh = HAZARDS[fi];
+      if (fh.type !== 'fall' || !fh.mesh) continue;
+      fh.t += dt;
+      var cyc = fh.t % 5.4;
+      if (cyc < 2.2) { fh.mesh.visible = false; fh.warn.visible = false; fh.hitDone = false; }
+      else if (cyc < 3.5) {
+        fh.mesh.visible = true; fh.mesh.position.y = 16 - (cyc - 2.2) * 1.2;
+        fh.warn.visible = true; fh.warn.material.opacity = 0.35 + 0.4 * Math.abs(Math.sin(fh.t * 9));
+      } else if (cyc < 3.9) {
+        var ff = (cyc - 3.5) / 0.4;
+        fh.mesh.visible = true; fh.mesh.position.y = 14.4 * (1 - ff);
+        fh.warn.visible = true;
+      } else {
+        fh.mesh.visible = true; fh.mesh.position.y = 0.55; fh.warn.visible = false;
+        if (!fh.hitDone) {
+          fh.hitDone = true;
+          var fdx = pos.x - fh.x, fdz = pos.z - fh.z;
+          if (fdx * fdx + fdz * fdz < 2.7 * 2.7) {
+            pos.x -= fx * 4.5; pos.z -= fz * 4.5;
+            showMsg('ОБЛОМКИ! УХОДИ В СТОРОНУ', 2.2);
+          }
+        }
+      }
+    }
     if (hazBlock) {
       if (hazMsgT <= 0) { showMsg(hazBlock === 'pipe' ? 'НИЗКАЯ ТРУБА — ПРИГНИСЬ' : 'ПРОВАЛ — ПРЫГАЙ', 2); hazMsgT = 2.6; }
       hazBlock = '';
@@ -1454,7 +1472,11 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     var bob = mv !== 0 ? Math.sin(tMove * 8.2) * 0.035 : 0;
     var tz2 = tunnelZoneAt(pos.x, pos.z);
     var gY = tz2 ? tz2.y : 0;
-    var eye = gY + EYE + bob + jumpK * 1.6 - duckK * 0.9;
+    if (gY < viewY - 1.2) { viewY += (gY - viewY) * Math.min(1, dt * 4.2); }
+    else viewY = gY;
+    if (gY < -3 && !fellMsg) { fellMsg = true; showMsg('ПРОВАЛ — ПОД ЗЕМЛЁЙ', 2.4); }
+    if (gY > -0.5) fellMsg = false;
+    var eye = viewY + EYE + bob + jumpK * 1.6 - duckK * 0.9;
     camera.position.set(pos.x, eye, pos.z);
     var pitch = tz2 ? (Math.abs(tz2.y) > 0.2 ? 3.4 : 1.6) : 0.35;
     camera.lookAt(pos.x + fx * 22, eye - pitch + bob * 0.3 - jumpK * 0.9, pos.z + fz * 22);
