@@ -1165,7 +1165,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   }
 
 
-  function mapLabel(text) {
+  function mapLabel(text) { return new THREE.Group(); /* без подписей */
     var w = 768, h = 160, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     var g = cv.getContext('2d');
     g.fillStyle = 'rgba(4,16,18,.85)';
@@ -1394,10 +1394,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     f.classList.add('on');
     setTimeout(function () { f.classList.remove('on'); }, 170);
   }
-  function showMsg(text, t) {
-    if (!elMsg) return;
-    elMsg.textContent = text; elMsg.classList.add('show'); msgT = t || 2;
-  }
+  function showMsg(text, t) { /* как в квесте: без надписей, только эффекты */ }
   // ——— ходьба ———
   function walkable(x, z) {
     if (x < -CX - 10.4 || x > CX + 10.4 || z < -CZ - 10.4 || z > CZ + 10.4) return false;
