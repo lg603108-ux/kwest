@@ -6,8 +6,9 @@
   var CX = (N - 1) * PITCH / 2, CZ = CX;
   var RING = CX + ROAD, FIELD = 2 * CX + 2 * ROAD;
   var START = { i: 0, j: 0 }, LAB = { i: 4, j: 4 };
-  var EYE = 1.72, SPEED = 7.0, BACK = 4.6, TURN = 1.25;
+  var EYE = 1.72, SPEED = 9.6, BACK = 6.4, TURN = 1.6;
   var TOTAL_CRY = 6;
+  var HAZARDS = [], hazMsgT = 0, hazBlock = '';
   var TUNNELS = [], turnVel = 0, hintT = 0;
   var DOOR = null, WIN = false;
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -144,11 +145,11 @@
       lf.dp = m;
     }
     var ds = distMap(start.i, start.j);
-    function pick(n, limit, exclude) {
+    function pick(n, limit, exclude, minDp) {
       var near = [], used = {};
       for (var q2 = 0; q2 < leaves.length; q2++) {
         var l2 = leaves[q2], k2 = l2.i + ',' + l2.j;
-        if (l2.dp > limit || used[k2] || (exclude && exclude[k2])) continue;
+        if (l2.dp > limit || (minDp && l2.dp < minDp) || used[k2] || (exclude && exclude[k2])) continue;
         near.push(l2);
       }
       near.sort(function (u, v2) { return (ds[u.i + ',' + u.j] || 0) - (ds[v2.i + ',' + v2.j] || 0); });
@@ -160,11 +161,13 @@
       }
       return out;
     }
-    var rooms = pick(6, 3, null);
+    var rooms = pick(6, 8, null, 2);
+    if (rooms.length < 6) rooms = pick(6, 8, null, 1);
     if (rooms.length < 6) return null;
     var used = {}; rooms.forEach(function (r2) { used[r2.i + ',' + r2.j] = 1; });
-    var spiders = pick(3, 5, used);
-    if (spiders.length < 3) return null;
+    var spiders = pick(6, 7, used, 1);
+    if (spiders.length < 5) spiders = pick(5, 7, used, 0);
+    if (spiders.length < 5) return null;
     // жадный обход кристаллов от старта, затем лаборатория
     var cur = start, left = rooms.slice(), total = 0;
     while (left.length) {
@@ -203,7 +206,7 @@
   function planTunnels() {
     TUNNELS = [];
     if (PATH.length < 22) return;
-    var idxs = [Math.floor(PATH.length * 0.40), Math.floor(PATH.length * 0.74)];
+    var idxs = [Math.floor(PATH.length * 0.20), Math.floor(PATH.length * 0.55)];
     for (var n = 0; n < idxs.length; n++) {
       var k = idxs[n];
       if (k < 4 || k > PATH.length - 4) continue;
@@ -219,6 +222,21 @@
       TUNNELS.push(makeTunnel(a, b));
     }
     window.__tunnels = TUNNELS;
+  }
+  function planHazards() {
+    HAZARDS = [];
+    var types = ['pit', 'debris', 'pipe'];
+    for (var k = 5; k < PATH.length - 4; k += 6) {
+      var c = PATH[k];
+      var nearTun = false;
+      for (var q = 0; q < TUNNELS.length; q++) {
+        var t0 = TUNNELS[q];
+        if ((c.i === t0.a.i && c.j === t0.a.j) || (c.i === t0.b.i && c.j === t0.b.j)) nearTun = true;
+      }
+      if (nearTun) continue;
+      HAZARDS.push({ i: c.i, j: c.j, x: cellX(c.i), z: cellZ(c.j), type: types[Math.floor(k / 6) % 3] });
+    }
+    window.__haz = HAZARDS;
   }
   function makeTunnel(a, b) {
     var horiz = a.j === b.j;
@@ -753,6 +771,47 @@
     }
   }
 
+  function buildHazards() {
+    var conc = new THREE.MeshLambertMaterial({ color: 0x2b3337 });
+    var conc2 = new THREE.MeshLambertMaterial({ color: 0x161d20 });
+    var warnM = new THREE.MeshBasicMaterial({ color: 0xbfa27a });
+    HAZARDS.forEach(function (h) {
+      if (h.type === 'pit') {
+        var hole = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 5.8), new THREE.MeshBasicMaterial({ color: 0x010304 }));
+        hole.rotation.x = -Math.PI / 2; hole.position.set(h.x, 0.045, h.z); WORLD.add(hole);
+        [[0, 2.95, 6.4, 0.35], [0, -2.95, 6.4, 0.35], [2.95, 0, 0.35, 6.4], [-2.95, 0, 0.35, 6.4]].forEach(function (e) {
+          var rim = new THREE.Mesh(new THREE.BoxGeometry(e[2], 0.3, e[3]), conc2);
+          rim.position.set(h.x + e[0], 0.15, h.z + e[1]); WORLD.add(rim);
+        });
+        for (var d = 0; d < 5; d++) {
+          var bs = 0.5 + rnd() * 0.9;
+          var ch = new THREE.Mesh(new THREE.BoxGeometry(bs, bs * 0.7, bs), d % 2 ? conc : conc2);
+          ch.position.set(h.x + (rnd() < 0.5 ? -3.4 : 3.4) + (rnd() - 0.5), bs * 0.35, h.z + (rnd() - 0.5) * 5.2);
+          ch.rotation.set(rnd(), rnd() * 3, rnd()); WORLD.add(ch);
+        }
+        var wl = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.14, 0.2), warnM);
+        wl.position.set(h.x, 0.55, h.z - 3.3); WORLD.add(wl);
+      } else if (h.type === 'debris') {
+        for (var r2 = 0; r2 < 7; r2++) {
+          var rw = 1.4 + rnd() * 2.6, rh = 0.7 + rnd() * 1.5, rd = 1.2 + rnd() * 2.2;
+          var rk = new THREE.Mesh(new THREE.BoxGeometry(rw, rh, rd), r2 % 3 ? conc : conc2);
+          rk.position.set(h.x + (rnd() - 0.5) * 4.6, rh / 2 - 0.1, h.z + (rnd() - 0.5) * 2.2);
+          rk.rotation.set((rnd() - 0.5) * 0.5, rnd() * 3, (rnd() - 0.5) * 0.5); WORLD.add(rk);
+        }
+        var wl2 = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.14, 0.2), warnM);
+        wl2.position.set(h.x, 2.2, h.z - 2.4); WORLD.add(wl2);
+      } else {
+        var pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 6.6, 12), conc2);
+        pipe.rotation.z = Math.PI / 2; pipe.position.set(h.x, 1.22, h.z); WORLD.add(pipe);
+        [-3.1, 3.1].forEach(function (sd) {
+          var sup = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.5, 0.3), conc);
+          sup.position.set(h.x + sd, 0.75, h.z); WORLD.add(sup);
+        });
+        var wl3 = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.14, 0.2), warnM);
+        wl3.position.set(h.x, 1.75, h.z - 0.4); WORLD.add(wl3);
+      }
+    });
+  }
   function buildWorld() {
     var i, j, m;
     WORLD = new THREE.Group(); scene.add(WORLD);
@@ -1001,6 +1060,7 @@
       buildCourt(cellX(sr.i), cellZ(sr.j), openDirOf(sr.i, sr.j));
     }
     buildTunnels();
+    buildHazards();
 
     // маркеры карты
     MARKERS = new THREE.Group(); scene.add(MARKERS);
@@ -1218,55 +1278,42 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   function loadSpiders() {
     if (!SPIDERS.length) { window.__spiderStatus = 'no rooms'; return; }
     window.__spiderStatus = 'loading';
-    var leftS = SPIDERS.length;
     if (note) { note.textContent = 'Готовим пауков…'; note.classList.remove('hide'); }
-    for (var si = 0; si < SPIDERS.length; si++) {
-      (function (r, idx) {
-        var loader = new THREE.GLTFLoader();
-        loader.load('../assets/mon_spider3d.glb', function (gltf) {
-          var root = gltf.scene;
-          root.traverse(function (o) {
-            if (!o.isMesh) return;
-            o.frustumCulled = false;
-            var m = o.material;
-            if (Array.isArray(m)) return;
-            m.metalness = 0; if ('metalnessMap' in m) m.metalnessMap = null;
-            m.roughness = 1;
-            m.color = new THREE.Color(0xb7bcbe);
-            m.emissive = new THREE.Color(0x0a0e10);
-            m.emissiveIntensity = 0.12;
-            m.metalness = 0.25;
-            m.roughness = 0.55;
-            if (m.map) {
-              try { m.map.encoding = THREE.sRGBEncoding; } catch (e) {}
-              try { m.map.anisotropy = 8; m.map.minFilter = THREE.LinearFilter; } catch (e) {}
-            }
-            m.needsUpdate = true;
-          });
-          root.updateMatrixWorld(true);
-          var bb = new THREE.Box3().setFromObject(root), sz = new THREE.Vector3();
-          bb.getSize(sz);
-          var k = 5.5 / Math.max(0.001, sz.y);
-          root.scale.setScalar(k);
-          root.position.set(-(bb.min.x + bb.max.x) / 2 * k, -(bb.min.y) * k, -(bb.min.z + bb.max.z) / 2 * k);
-          var wrap = new THREE.Group(); wrap.add(root);
-          var od = openDirOf(r.i, r.j);
-          wrap.position.set(cellX(r.i), -0.35, cellZ(r.j));
-          wrap.rotation.y = Math.atan2(od.dx, od.dz) + Math.PI / 2;
-          WORLD.add(wrap);
-          wrap.userData.base = { x: cellX(r.i), z: cellZ(r.j) };
-          window.__spiders3d[idx] = wrap;
-          window.__spiderStatus = 'ok';
-          leftS--; if (leftS <= 0 && note) note.classList.add('hide');
-          var shadow = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5),
-            new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false, opacity: 0.5 }));
-          shadow.rotation.x = -Math.PI / 2; shadow.position.set(cellX(r.i), 0.16, cellZ(r.j)); WORLD.add(shadow);
-        }, undefined, function (e) { window.__spiderStatus = 'err ' + (e && (e.message || e.type) || e); leftS--; if (leftS <= 0 && note) note.classList.add('hide'); });
-      })(SPIDERS[si], si);
-    }
+    var loader = new THREE.GLTFLoader();
+    loader.load('../assets/mon_spider3d.glb', function (gltf) {
+      var base = gltf.scene;
+      base.traverse(function (o) {
+        if (!o.isMesh) return;
+        o.frustumCulled = false;
+        var m = o.material; if (Array.isArray(m)) return;
+        m.metalness = 0; if ('metalnessMap' in m) m.metalnessMap = null;
+        m.roughness = 1; m.color = new THREE.Color(0xb7bcbe);
+        m.emissive = new THREE.Color(0x0a0e10); m.emissiveIntensity = 0.12;
+        if (m.map) { try { m.map.encoding = THREE.sRGBEncoding; } catch (e) {} try { m.map.anisotropy = 8; } catch (e) {} }
+        m.needsUpdate = true;
+      });
+      base.updateMatrixWorld(true);
+      var bb = new THREE.Box3().setFromObject(base), sz = new THREE.Vector3(); bb.getSize(sz);
+      var k = 5.5 / Math.max(0.001, sz.y);
+      for (var si = 0; si < SPIDERS.length; si++) {
+        var r = SPIDERS[si];
+        var root = si === 0 ? base : base.clone(true);
+        root.scale.setScalar(k);
+        root.position.set(-(bb.min.x + bb.max.x) / 2 * k, -bb.min.y * k, -(bb.min.z + bb.max.z) / 2 * k);
+        var wrap = new THREE.Group(); wrap.add(root);
+        var od = openDirOf(r.i, r.j);
+        wrap.position.set(cellX(r.i), -0.35, cellZ(r.j));
+        wrap.rotation.y = Math.atan2(od.dx, od.dz) + Math.PI / 2;
+        wrap.userData.base = { x: cellX(r.i), z: cellZ(r.j) };
+        WORLD.add(wrap); window.__spiders3d[si] = wrap;
+        var shadow = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5),
+          new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false, opacity: 0.5 }));
+        shadow.rotation.x = -Math.PI / 2; shadow.position.set(cellX(r.i), 0.16, cellZ(r.j)); WORLD.add(shadow);
+      }
+      if (note) note.classList.add('hide');
+      window.__spiderStatus = 'ok';
+    }, undefined, function () { window.__spiderStatus = 'err'; if (note) note.classList.add('hide'); });
   }
-
-
   function cellAt(x, z) {
     var i = Math.round((x + CX) / PITCH), j = Math.round((z + CZ) / PITCH);
     i = Math.max(0, Math.min(N - 1, i)); j = Math.max(0, Math.min(N - 1, j));
@@ -1353,6 +1400,14 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   // ——— ходьба ———
   function walkable(x, z) {
     if (x < -CX - 10.4 || x > CX + 10.4 || z < -CZ - 10.4 || z > CZ + 10.4) return false;
+    for (var hi = 0; hi < HAZARDS.length; hi++) {
+      var hz = HAZARDS[hi];
+      if (Math.abs(x - hz.x) < 2.7 && Math.abs(z - hz.z) < 2.7) {
+        if (hz.type === 'pipe') { if (duckT > 0.12) return true; hazBlock = 'pipe'; return false; }
+        if (jumpT > 0.12) return true;
+        hazBlock = hz.type; return false;
+      }
+    }
     for (var i = 0; i < rects.length; i++) {
       var r = rects[i];
       if (Math.abs(x - r.x) < r.hx + 0.45 && Math.abs(z - r.z) < r.hz + 0.45) return false;
@@ -1381,6 +1436,11 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         tMove += dt;
       }
     }
+    if (hazBlock) {
+      if (hazMsgT <= 0) { showMsg(hazBlock === 'pipe' ? 'НИЗКАЯ ТРУБА — ПРИГНИСЬ' : 'ПРОВАЛ — ПРЫГАЙ', 2); hazMsgT = 2.6; }
+      hazBlock = '';
+    }
+    hazMsgT = Math.max(0, hazMsgT - dt);
     if (tz && tz.y < -1.2) {
       if (hintT <= 0) { showMsg('ПОД ЗЕМЛЁЙ — ТОННЕЛЬ', 1.8); hintT = 24; }
     }
@@ -1535,6 +1595,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     if (!PATH.length) { note.textContent = 'Лабиринт не связался'; return; }
     SPIDERS = SPIDER_ROOMS;
     planTunnels();
+    planHazards();
     pos.x = cellX(START.i); pos.z = cellZ(START.j);
     var p1 = PATH.length > 1 ? PATH[1] : PATH[0];
     yaw = Math.atan2(-(p1.i - START.i), -(p1.j - START.j));
