@@ -72,7 +72,11 @@ root=document.createElement('div');root.id='t4';root.innerHTML=
 '<button class="t4-primary t4-mediabtn" id="t4-media" type="button" hidden></button>'+
 '';
 container.appendChild(root);video=root.querySelector('.t4-video');
-warm('assets/v04_intro.mp4?v=0452a');warm('assets/'+ROUNDS[0].file);
+// Инструкция Вольта грузится в сам плеер заранее: iPhone не скачивает видео «впрок»,
+// и скрытый предзагрузочный элемент только занимал единственное видео-место Safari.
+try{video.preload='auto';video.src='assets/v04_intro.mp4?v=0512a';video.load();}catch(e){}
+// Следующий клип прогреваем отдельным элементом — он короткий и успевает.
+warm('assets/'+ROUNDS[0].file);
 els={wait:root.querySelector('.t4-wait'),hud:root.querySelector('#t4-hud'),hudRound:root.querySelector('#t4-hud-round'),hudEnergy:root.querySelector('#t4-hud-energy'),start:root.querySelector('#t4-start'),waitnote:root.querySelector('#t4-waitnote'),panel:root.querySelector('#t4-panel'),fa:root.querySelector('#t4-fa'),fb:root.querySelector('#t4-fb'),oka:root.querySelector('#t4-oka'),okb:root.querySelector('#t4-okb'),check:root.querySelector('#t4-check'),replay:root.querySelector('#t4-replay'),kb:root.querySelector('#t4-kb'),time:root.querySelector('#t4-time'),hintA:root.querySelector('#t4-hinta'),hintB:root.querySelector('#t4-hintb'),req:root.querySelector('#t4-req'),watch:root.querySelector('#t4-watch'),watchTyped:root.querySelector('#t4-watch-typed'),watchHint:root.querySelector('#t4-watch-hint'),reqbtn:root.querySelector('#t4-reqbtn'),result:root.querySelector('#t4-result'),resRound:root.querySelector('#t4-res-round'),resNames:root.querySelector('#t4-res-names'),resGain:root.querySelector('#t4-res-gain'),resNote:root.querySelector('#t4-res-note'),done:root.querySelector('.t4-done'),doneEnergy:root.querySelector('#t4-done-energy'),next:root.querySelector('#t4-next'),status:root.querySelector('#t4-status'),media:root.querySelector('#t4-media'),kbwin:root.querySelector('#t4-kbwin'),kbLabel:root.querySelector('#t4-kbwin-label'),kbInput:root.querySelector('#t4-kbwin-input'),kbHint:root.querySelector('#t4-kbwin-hint'),kbOk:root.querySelector('#t4-kbwin-ok'),kbCancel:root.querySelector('#t4-kbwin-cancel')};
 els.start.addEventListener('click',startIntro);
 // Переход к заданию 5 — внутри самого задания: кнопка уже отрисована вместе с экраном
@@ -283,7 +287,7 @@ sfxCfKey=cfKey;sfxAtKey=atKey;
 const key=stage+':'+(task.round||0)+':'+(task.startsAt||0)+':'+(task.replays||0)+':'+(task.clipViewed?1:0);
 if(key!==stageKey){
 stageKey=key;mediaKey='';
-if(stage==='intro')scheduleMedia('assets/v04_intro.mp4?v=0452a',task.startsAt||0,key,{intro:true});
+if(stage==='intro')scheduleMedia('assets/v04_intro.mp4?v=0512a',task.startsAt||0,key,{intro:true});
 else if(stage==='clip')scheduleMedia('assets/'+round().file,task.startsAt||0,key,{intro:false});
 else stopMedia();
 }
@@ -369,7 +373,12 @@ if((task.stage||'')==='clip')captainClipEnded(true);
 },wait);
 }
 function scheduleMedia(src,at,key,opts){
-stopMedia();releaseWarm();mediaKey=key;mediaRetries=0;video.src=src;
+stopMedia();releaseWarm();mediaKey=key;mediaRetries=0;
+// Если этот же файл уже грузится в плеере — не начинать загрузку заново:
+// на iPhone повторная установка src выбрасывает скачанное и снова даёт чёрный экран.
+const curSrc=(video.getAttribute('src')||'').split('?')[0];
+const newSrc=String(src).split('?')[0];
+if(curSrc!==newSrc)video.src=src;
 video.muted=!!(opts&&opts.intro)&&!cap();
 video.onloadedmetadata=function(){
 // Перемотку к общему времени делаем только для длинной инструкции. Короткий клип
@@ -401,9 +410,11 @@ status('');
 };
 // Ждём первый кадр: без этого телефон показывает чёрный экран, пока клип догружается.
 if(video.readyState>=2){go();return;}
+if(!(video.dataset&&video.dataset.waiting)){video.dataset.waiting='1';status('Загружаем видео…');}
 let fired=false;
 const once=function(){if(fired)return;fired=true;video.removeEventListener('loadeddata',once);go();};
 video.addEventListener('loadeddata',once);
+video.addEventListener('playing',function(){try{delete video.dataset.waiting;status('');}catch(e){}},{once:true});
 setTimeout(function(){if(fired)return;fired=true;video.removeEventListener('loadeddata',once);if(!video||video.readyState<2)status('Загружаем клип…');go();},15000);
 };
 video.onclick=function(){beginPlay();};
