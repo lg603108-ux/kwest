@@ -49,4 +49,22 @@
   document.addEventListener('focusout',function(){
     setTimeout(function(){try{window.scrollTo(0,0);}catch(e){}lastH=-1;apply();},150);
   },true);
+  // Safari зумит страницу от двойного касания и «щипка», а после зума остаётся
+  // увеличенной: интерфейс не помещается, часть экрана уходит за край и её надо
+  // пролистывать. Зум в игре не нужен — блокируем его.
+  document.addEventListener('gesturestart',function(e){e.preventDefault();},false);
+  document.addEventListener('gesturechange',function(e){e.preventDefault();},false);
+  var lastTap=0,lastX=0,lastY=0;
+  document.addEventListener('touchend',function(e){
+    var t=e.changedTouches&&e.changedTouches[0];
+    if(!t)return;
+    var el=e.target;
+    var tag=(el&&el.tagName||'').toLowerCase();
+    if(tag==='input'||tag==='textarea'||tag==='select')return;
+    var now=Date.now();
+    if(now-lastTap<320&&Math.abs(t.clientX-lastX)<45&&Math.abs(t.clientY-lastY)<45){
+      e.preventDefault();
+    }
+    lastTap=now;lastX=t.clientX;lastY=t.clientY;
+  },false);
 })();

@@ -86,7 +86,7 @@ Object.keys(players).forEach(function(k){
   var p=players[k]||{};
   if(String(p.name||'').trim().toLowerCase()!==String(name||'').trim().toLowerCase())return;
   var hb=(typeof p.segAt==='number')?p.segAt:(p.joinedAt||0);
-  if(Date.now()-hb>CAPTAIN_TIMEOUT_MS&&(!twin||(p.joinedAt||0)<twinAt)){twin=k;twinAt=p.joinedAt||0;}
+  if(Date.now()-hb>2000&&(!twin||(p.joinedAt||0)<twinAt)){twin=k;twinAt=p.joinedAt||0;}
 });
 if(!twin)throw new Error('Игра уже идёт. Вернуться может только участник комнаты — попросите капитана проверить имя.');
 var prev=players[twin]||{};

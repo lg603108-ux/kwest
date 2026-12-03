@@ -391,7 +391,7 @@ html,body{max-width:100%;overflow-x:hidden}
 .battle-hud .hud-panel strong{font-size:clamp(20px,6vh,30px)!important}
 .battle-hud #impulse-plaque{min-width:0!important;flex:0 1 auto}
 @media(max-height:430px){
-  .battle-hud{left:6px!important;right:6px!important;top:6px!important}
+  .battle-hud{left:max(6px,env(safe-area-inset-left))!important;right:max(6px,env(safe-area-inset-right))!important;top:max(6px,env(safe-area-inset-top))!important}
   .battle-hud .hud-panel{padding:6px 8px!important}
   .battle-hud .hud-panel small{font-size:16px!important}
   .battle-hud .hud-panel strong{font-size:22px!important}
