@@ -396,3 +396,17 @@ html,body{max-width:100%;overflow-x:hidden}
   .battle-hud .hud-panel small{font-size:16px!important}
   .battle-hud .hud-panel strong{font-size:22px!important}
 }
+
+/* ==== Низкий экран телефона (Safari в горизонтали ~330–390 px): всё влезает ==== */
+@media(max-height:420px){
+  .screen{padding:8px 16px!important}
+  #brief .brief-card,#result .result-card,#lobby .lobby-card,#role .brief-card{padding:10px 14px!important;width:min(820px,100%)!important}
+  #brief .brief-title{font-size:clamp(16px,4.6vh,24px)!important;margin:0 0 4px!important;letter-spacing:.02em!important}
+  #brief .hit-table{font-size:clamp(12px,3.4vh,16px)!important;margin:0 0 6px!important}
+  #brief .hit-table th{font-size:clamp(9px,2.4vh,12px)!important;padding:3px 6px!important}
+  #brief .hit-table td{padding:3px 6px!important}
+  #brief .brief-card button,#lobby .lobby-card button{min-height:36px!important;font-size:14px!important;padding:6px 12px!important}
+  #lobby .lobby-card h2{font-size:clamp(15px,4.2vh,20px)!important;margin:0 0 4px!important}
+  #lobby .lobby-card p.note{font-size:12px!important;margin:2px 0!important}
+  #home .home-card h1{font-size:clamp(28px,10vh,52px)!important}
+}
