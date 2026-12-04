@@ -1264,6 +1264,31 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       lb(tx, tz, t2.horiz ? t2.len : 5.4, t2.horiz ? 5.4 : t2.len, 0.6, 0, 0x05090b);
 
     }
+    // дворы на карте: тёмный пол и стены с проёмом, чтобы не путались с улицей
+    var yardFloorM = new THREE.MeshLambertMaterial({ color: 0x33424a });
+    var yardWallMap = new THREE.MeshLambertMaterial({ color: 0x121a1e });
+    YARDS.forEach(function (y6) {
+      var yx = y6.x, yz = y6.z, SS = BLOCK, sd6 = y6.sd || { x: 0, z: 1 };
+      var pxx = -sd6.z, pzz = sd6.x, alongX6 = sd6.x !== 0;
+      var fl6 = new THREE.Mesh(new THREE.PlaneGeometry(SS - 3, SS - 3), yardFloorM);
+      fl6.rotation.x = -Math.PI / 2; fl6.position.set(yx, 0.09, yz); MAPWORLD.add(fl6);
+      var t6 = 2.5, L6 = SS - 1;
+      function wall6(w, d, cx2, cz2) {
+        var b6 = new THREE.Mesh(new THREE.BoxGeometry(w, 15, d), yardWallMap);
+        b6.position.set(cx2, 7.5, cz2); MAPWORLD.add(b6);
+      }
+      wall6(alongX6 ? t6 : L6, alongX6 ? L6 : t6, yx - sd6.x * (SS / 2), yz - sd6.z * (SS / 2));
+      [-1, 1].forEach(function (s3) {
+        wall6(alongX6 ? L6 : t6, alongX6 ? t6 : L6,
+              yx + pxx * s3 * (SS / 2), yz + pzz * s3 * (SS / 2));
+      });
+      // сторона с воротами: два коротких крыла
+      [-1, 1].forEach(function (s4) {
+        var off6 = s4 * (SS / 2 - 5);
+        wall6(alongX6 ? t6 : 10, alongX6 ? 10 : t6,
+              yx + sd6.x * (SS / 2) + pxx * off6, yz + sd6.z * (SS / 2) + pzz * off6);
+      });
+    });
     var dm = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.6), new THREE.MeshBasicMaterial({ color: 0x30e5dc }));
     dm.position.set(0, 1.9, cellZ(LAB.j) - ROAD / 2 + 0.02); MAPWORLD.add(dm);
     var labTop = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.6, 40),
@@ -2701,7 +2726,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         var g = new THREE.Group();
         var mat = new THREE.MeshBasicMaterial({ color: 0x3df0e2, depthTest: false, transparent: true, opacity: 0.95 });
         for (var i = 0; i < PATH.length; i++) {
-          var cell1 = new THREE.Mesh(new THREE.BoxGeometry(5, 0.6, 5), mat);
+          var cell1 = new THREE.Mesh(new THREE.BoxGeometry(3, 0.6, 3), mat);
           cell1.position.set(cellX(PATH[i].i), 0.55, cellZ(PATH[i].j));
           cell1.renderOrder = 40;
           g.add(cell1);
