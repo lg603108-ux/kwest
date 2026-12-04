@@ -86,7 +86,7 @@ function startIntro(){
 if(!cap()||!task||task.stage!=='wait'||starting)return;
 const ps=players(roomState);if(ps.length<2){status('Для задания нужны хотя бы два игрока.');return;}
 starting=true;els.start.disabled=true;
-write({stage:'intro',startsAt:Date.now(),round:0,actorUid:ps[0].uid,judgeUid:ps[1].uid,accepted:false,reactionId:null})
+write({stage:'intro',startsAt:Date.now(),round:0,actorUid:ps[0].uid,judgeUid:ps[1].uid,accepted:false,reactionId:null,right:0,rightRound:-1})
 .then(function(){return ensureDeck().catch(function(e){if(active&&cap())error(e);});})
 .catch(error)
 .finally(function(){starting=false;if(els.start)els.start.disabled=false;});
@@ -275,7 +275,14 @@ if(oldJudge<0||ps.length<2){status('Ждём участников для сле�
 const round=task.round+1,actorUid=task.judgeUid,judgeUid=ps[(oldJudge+1)%ps.length].uid,id=order[round];
 if(!id){mediaActionKey='';return;}
 const updates={};
-updates['rooms/'+NET.room.code+'/tasks/task03']={stage:'play',startsAt:Date.now(),round:round,actorUid:actorUid,judgeUid:judgeUid,accepted:false,reactionId:null};
+const t3='rooms/'+NET.room.code+'/tasks/task03/';
+updates[t3+'stage']='play';
+updates[t3+'startsAt']=Date.now();
+updates[t3+'round']=round;
+updates[t3+'actorUid']=actorUid;
+updates[t3+'judgeUid']=judgeUid;
+updates[t3+'accepted']=false;
+updates[t3+'reactionId']=null;
 updates['task03Secrets/'+NET.room.code+'/'+actorUid]={round:round,emotionId:id};
 return db().ref().update(updates);
 }).catch(function(e){if(mediaActionKey===key)mediaActionKey='';error(e);});
