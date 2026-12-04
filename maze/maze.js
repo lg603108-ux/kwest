@@ -1117,6 +1117,13 @@
       new THREE.MeshBasicMaterial({ map: arrowTex(), transparent: true, depthTest: false, depthWrite: false }));
     darrow.rotation.set(-Math.PI / 2, 0, 0); darrow.position.set(0, 0.34, -9); darrow.renderOrder = 22; DOT.add(darrow);
     DOT.userData.arrow = darrow;
+    var nose = new THREE.Mesh(new THREE.ConeGeometry(3.2, 12, 4),
+      new THREE.MeshBasicMaterial({ color: 0x3df0e2, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false }));
+    nose.rotation.set(-Math.PI / 2, 0, 0);
+    nose.position.set(0, 1.2, -14);
+    nose.renderOrder = 31;
+    DOT.add(nose);
+    DOT.userData.nose = nose;
 
     DOT.position.set(pos.x, 0, pos.z); MARKERS.add(DOT);
 
@@ -1354,44 +1361,86 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   // ——— пауки ———
   var SPIDERS = [], SPIDER_ROOMS = [];
   window.__spiders3d = [];
+  function makeFallbackSpider() {
+    var g = new THREE.Group();
+    var body = new THREE.Mesh(new THREE.SphereGeometry(1.6, 12, 10), new THREE.MeshLambertMaterial({ color: 0x0d1114 }));
+    body.position.y = 1.5; g.add(body);
+    var head = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), new THREE.MeshLambertMaterial({ color: 0x0a0e10 }));
+    head.position.set(0, 1.4, -1.7); g.add(head);
+    var eyeM = new THREE.MeshBasicMaterial({ color: 0x30e5dc });
+    [-0.35, 0.35].forEach(function (ex) {
+      var eye = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 6), eyeM);
+      eye.position.set(ex, 1.6, -2.4); g.add(eye);
+    });
+    var legM = new THREE.MeshLambertMaterial({ color: 0x141a1d });
+    for (var i = 0; i < 8; i++) {
+      var side = i < 4 ? -1 : 1, k = i % 4;
+      var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.06, 3.6, 5), legM);
+      leg.position.set(side * 1.5, 1.0, -1.2 + k * 0.9);
+      leg.rotation.z = side * 0.9;
+      g.add(leg);
+    }
+    return g;
+  }
+  function placeSpiders(mk) {
+    for (var si = 0; si < SPIDERS.length; si++) {
+      var r = SPIDERS[si];
+      var wrap = new THREE.Group();
+      wrap.add(mk(si));
+      wrap.position.set(r.x !== undefined ? r.x : cellX(r.i), -0.35, r.z !== undefined ? r.z : cellZ(r.j));
+      var sd2 = r.sd || { x: 0, z: 1 };
+      wrap.rotation.y = Math.atan2(sd2.x, sd2.z);
+      wrap.userData.base = { x: wrap.position.x, z: wrap.position.z };
+      WORLD.add(wrap); window.__spiders3d[si] = wrap;
+    }
+  }
   function loadSpiders() {
     if (!SPIDERS.length) { window.__spiderStatus = 'no rooms'; return; }
     window.__spiderStatus = 'loading';
-    if (note) { note.textContent = 'Готовим пауков…'; note.classList.remove('hide'); }
+    var done = false;
+    setTimeout(function () {
+      if (done) return;
+      done = true;
+      if (window.__spiderStatus !== 'ok') {
+        window.__spiderStatus = 'fallback';
+        window.__spiders3d = [];
+        placeSpiders(function () { return makeFallbackSpider(); });
+      }
+    }, 3500);
+    if (note && !window.__ready) note.textContent = 'Готовим пауков…';
     var loader = new THREE.GLTFLoader();
     loader.load('../assets/mon_spider3d.glb', function (gltf) {
-      var base = gltf.scene;
-      base.traverse(function (o) {
-        if (!o.isMesh) return;
-        o.frustumCulled = false;
-        var m = o.material; if (Array.isArray(m)) return;
-        m.metalness = 0; if ('metalnessMap' in m) m.metalnessMap = null;
-        m.roughness = 1; m.color = new THREE.Color(0xb7bcbe);
-        m.emissive = new THREE.Color(0x0a0e10); m.emissiveIntensity = 0.12;
-        if (m.map) { try { m.map.encoding = THREE.sRGBEncoding; } catch (e) {} try { m.map.anisotropy = 8; } catch (e) {} }
-        m.needsUpdate = true;
-      });
-      base.updateMatrixWorld(true);
-      var bb = new THREE.Box3().setFromObject(base), sz = new THREE.Vector3(); bb.getSize(sz);
-      var k = 5.5 / Math.max(0.001, sz.y);
-      for (var si = 0; si < SPIDERS.length; si++) {
-        var r = SPIDERS[si];
-        var root = si === 0 ? base : base.clone(true);
-        root.scale.setScalar(k);
-        root.position.set(-(bb.min.x + bb.max.x) / 2 * k, -bb.min.y * k, -(bb.min.z + bb.max.z) / 2 * k);
-        var wrap = new THREE.Group(); wrap.add(root);
-        var od = openDirOf(r.i, r.j);
-        wrap.position.set(r.x !== undefined ? r.x : cellX(r.i), -0.35, r.z !== undefined ? r.z : cellZ(r.j));
-        wrap.rotation.y = Math.atan2(od.dx, od.dz) + Math.PI / 2;
-        wrap.userData.base = { x: r.x !== undefined ? r.x : cellX(r.i), z: r.z !== undefined ? r.z : cellZ(r.j) };
-        WORLD.add(wrap); window.__spiders3d[si] = wrap;
-        var shadow = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5),
-          new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false, opacity: 0.5 }));
-        shadow.rotation.x = -Math.PI / 2; shadow.position.set(r.x !== undefined ? r.x : cellX(r.i), 0.16, r.z !== undefined ? r.z : cellZ(r.j)); WORLD.add(shadow);
-      }
-      if (note) note.classList.add('hide');
-      window.__spiderStatus = 'ok';
-    }, undefined, function () { window.__spiderStatus = 'err'; if (note) note.classList.add('hide'); });
+      if (done && window.__spiderStatus !== 'fallback') return;
+      done = true;
+      try {
+        if ((window.__spiders3d || []).length) {
+          for (var wi = 0; wi < window.__spiders3d.length; wi++) { try { WORLD.remove(window.__spiders3d[wi]); } catch (e2) {} }
+          window.__spiders3d = [];
+        }
+        var base = gltf.scene;
+        base.traverse(function (o) {
+          if (!o.isMesh) return;
+          o.frustumCulled = false;
+          var m = o.material; if (Array.isArray(m)) return;
+          m.metalness = 0; if ('metalnessMap' in m) m.metalnessMap = null;
+          m.roughness = 1; m.color = new THREE.Color(0xb7bcbe);
+          m.emissive = new THREE.Color(0x0a0e10); m.emissiveIntensity = 0.12;
+          if (m.map) { try { m.map.encoding = THREE.sRGBEncoding; } catch (e) {} }
+          m.needsUpdate = true;
+        });
+        base.updateMatrixWorld(true);
+        var bb = new THREE.Box3().setFromObject(base), sz = new THREE.Vector3(); bb.getSize(sz);
+        var k = 5.5 / Math.max(0.001, sz.y);
+        placeSpiders(function (si) {
+          var root = si === 0 ? base : base.clone(true);
+          root.scale.setScalar(k);
+          root.position.set(-(bb.min.x + bb.max.x) / 2 * k, -bb.min.y * k, -(bb.min.z + bb.max.z) / 2 * k);
+          return root;
+        });
+        window.__spiderStatus = 'ok';
+        if (note && !window.__ready) note.classList.add('hide');
+      } catch (e) { window.__spiderStatus = 'err:' + e.message; }
+    }, undefined, function () { window.__spiderStatus = 'err'; });
   }
   function cellAt(x, z) {
     var i = Math.round((x + CX) / PITCH), j = Math.round((z + CZ) / PITCH);
@@ -1459,7 +1508,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     }
   }
   function applyMapCam() {
-    mapZoom = Math.max(0.5, Math.min(2.8, mapZoom));
+    mapZoom = Math.max(0.45, Math.min(1.8, mapZoom));
     mapTX = Math.max(-(CX + 60), Math.min(CX + 60, mapTX));
     mapTZ = Math.max(-(CZ + 60), Math.min(CZ + 60, mapTZ));
     mapCam.position.set(mapTX, 780 * mapZoom, mapTZ + 620 * mapZoom);
@@ -1563,6 +1612,10 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         ar.position.z = back ? 10 : -10;
         ar.rotation.set(-Math.PI / 2, 0, back ? Math.PI : 0);
       }
+      if (DOT.userData.nose) {
+        DOT.userData.nose.position.z = back ? 8 : -14;
+        DOT.userData.nose.rotation.set(-Math.PI / 2, 0, back ? Math.PI : 0);
+      }
     }
     if (RUNNER_MIXER) { RUNNER_MIXER.update(dt); for (var ra = 0; ra < RUNNER_ARMS.length; ra++) RUNNER_ARMS[ra].b.quaternion.copy(RUNNER_ARMS[ra].q); }
     trailT += dt;
@@ -1590,9 +1643,11 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       for (var ssi = 0; ssi < SPIDER_ROOMS.length; ssi++) {
         var sr = SPIDER_ROOMS[ssi], w = window.__spiders3d[ssi];
         if (!w) continue;
-        var sdx = pos.x - cellX(sr.i), sdz = pos.z - cellZ(sr.j);
+        var srx = sr.x !== undefined ? sr.x : cellX(sr.i);
+        var srz = sr.z !== undefined ? sr.z : cellZ(sr.j);
+        var sdx = pos.x - srx, sdz = pos.z - srz;
         var sdist = Math.sqrt(sdx * sdx + sdz * sdz);
-        var sod = openDirOf(sr.i, sr.j);
+        var sod = sr.sd ? { dx: sr.sd.x, dz: sr.sd.z } : openDirOf(sr.i, sr.j);
         if (w.userData.lungeT > 0) {
           w.userData.lungeT -= dt;
           var lk = Math.sin(Math.PI * (1 - Math.max(0, w.userData.lungeT) / 0.45));
@@ -1603,7 +1658,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         } else if (sdist < 6.5 && caughtT <= 0) {
           caughtT = 2.6; msgT = 2.2; w.userData.lungeT = 0.45;
           showMsg('ПАУК БРОСИЛСЯ — НАЗАД!', 2.2);
-          pos.x = cellX(sr.i) + sod.dx * 12.5; pos.z = cellZ(sr.j) + sod.dz * 12.5;
+          pos.x = srx + sod.dx * 12.5; pos.z = srz + sod.dz * 12.5;
           yaw = Math.atan2(-sod.dx, -sod.dz); jumpT = 0; duckT = 0; turnVel = 0;
         } else if (sdist < 9.5 && w.userData.base) {
           w.position.x = w.userData.base.x + sdx * 0.10;
@@ -1876,8 +1931,8 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         pinch0 = d; applyMapCam();
       } else if (last) {
         var dx = e.clientX - last.x, dy = e.clientY - last.y;
-        mapTX -= dx * 0.9 * mapZoom;
-        mapTZ -= dy * 0.9 * mapZoom;
+        mapTX -= dx * 0.55 * mapZoom;
+        mapTZ -= dy * 0.55 * mapZoom;
         applyMapCam();
       }
       last = { x: e.clientX, y: e.clientY };
@@ -2394,6 +2449,8 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   function startPitFall(p) {
     PIT_FALL = { p: p, out: { x: p.x + p.dir.x * 10.5, z: p.z + p.dir.z * 10.5 } };
     phase = 'pitfall'; phaseT = 0;
+    yaw = Math.atan2(-p.dir.x, -p.dir.z);
+    turnVel = 0;
     damage(15);
   }
   function roomLocal(x, z, p) {
@@ -2657,9 +2714,11 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       for (var ssi = 0; ssi < SPIDER_ROOMS.length; ssi++) {
         var sr = SPIDER_ROOMS[ssi], w = window.__spiders3d[ssi];
         if (!w) continue;
-        var sdx = pos.x - cellX(sr.i), sdz = pos.z - cellZ(sr.j);
+        var srx2 = sr.x !== undefined ? sr.x : cellX(sr.i);
+        var srz2 = sr.z !== undefined ? sr.z : cellZ(sr.j);
+        var sdx = pos.x - srx2, sdz = pos.z - srz2;
         var sdist = Math.sqrt(sdx * sdx + sdz * sdz);
-        var sod = openDirOf(sr.i, sr.j);
+        var sod = sr.sd ? { dx: sr.sd.x, dz: sr.sd.z } : openDirOf(sr.i, sr.j);
         if (w.userData.lungeT > 0) {
           w.userData.lungeT -= dt;
           var lk = Math.sin(Math.PI * (1 - Math.max(0, w.userData.lungeT) / 0.45));
@@ -2669,7 +2728,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
           w.rotation.y = Math.atan2(sdx, sdz);
         } else if (sdist < 6.5 && caughtT <= 0) {
           caughtT = 2.6; w.userData.lungeT = 0.45;
-          pos.x = cellX(sr.i) + sod.dx * 12.5; pos.z = cellZ(sr.j) + sod.dz * 12.5;
+          pos.x = srx2 + sod.dx * 12.5; pos.z = srz2 + sod.dz * 12.5;
           yaw = Math.atan2(-sod.dx, -sod.dz); jumpT = 0; duckT = 0; turnVel = 0;
           damage(10);
         } else if (sdist < 9.5 && w.userData.base) {
