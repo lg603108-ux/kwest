@@ -811,6 +811,13 @@ function penaltyOf(name){
 function earnedOf(name){
   if(name==='task01')return doneTask('task01')?100:0;
   var n=node(name);if(!n)return 0;
+  // Чувства Лума: +10 только за верный ответ. Число ошибок считаем по штрафу,
+  // поэтому верный ответ даёт +10, а неверный — только −8.
+  if(name==='task03'){
+    var errs=Math.round(Math.max(num(n.impPen),num(pen['task03']))/P_ERR);
+    var rights=Math.max(0,num(n.round)-errs);
+    return Math.min(100,rights)*10;
+  }
   if(doneTask(name))return 100;
   if(name==='task03'||name==='task04'||name==='task07'){
     var r=Math.max(0,Math.min(9,num(n.round)));
