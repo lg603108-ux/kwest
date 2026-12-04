@@ -883,28 +883,47 @@ function impResultFlash(){
 }
 function paint(){
   var e=plaque(),ph=phase(),t=totals(),val=e.querySelector('.imp-value'),dl=e.querySelector('.imp-delta');
-  val.textContent=t.total;
   var show=showScreen(ph);
   if(show)placeIn(e,ph);
   e.style.display=show?'inline-flex':'none';
+  // Пока висит дельта, число остаётся прежним: 100 → «−15» → через пару секунд 85.
+  if(paint._hold){
+    if(t.total!==paint._hold.value||!show){
+      paint._hold=null;
+    }else if(Date.now()<paint._hold.until){
+      val.textContent=paint._hold.from;
+      lastTotal=t.total;lastParts=t.parts;
+      injectResults(t);
+      return;
+    }else{
+      paint._hold=null;
+    }
+  }
+  val.textContent=t.total;
   var prev=lastTotal,d=prev===null?0:t.total-prev;
-  if(d>0){
-    impPlus(d,show?val:null);
-    if(!show)impResultFlash();
-  }else if(d<0&&show){
-    var why=(lastPenalty&&Date.now()-lastPenalty.at<4000)?(' '+lastPenalty.why):'';
-    dl.textContent='−'+Math.abs(d);
-    dl.className='imp-delta show';
-    impSound(false);
+  if(d!==0&&show){
+    var sign=d>0?'+':'−';
+    val.textContent=prev;
+    dl.textContent=sign+Math.abs(d);
+    dl.className='imp-delta show'+(d>0?' plus':'');
+    impSound(d>0);
+    if(d>0&&val){
+      val.classList.remove('imp-bump');void val.offsetWidth;val.classList.add('imp-bump');
+      setTimeout(function(){val.classList.remove('imp-bump');},560);
+    }
+    paint._hold={from:prev,value:t.total,until:Date.now()+2000};
     clearTimeout(paint._t);
-    paint._t=setTimeout(function(){dl.className='imp-delta';},2200);
+    paint._t=setTimeout(function(){dl.className='imp-delta';},2000);
   }else if(d===0&&show&&lastPenalty&&Date.now()-lastPenalty.at<1800){
     dl.textContent='−'+lastPenalty.pts;
     dl.className='imp-delta show';
     impSound(false);
     lastPenalty=null;
     clearTimeout(paint._t);
-    paint._t=setTimeout(function(){dl.className='imp-delta';},2200);
+    paint._t=setTimeout(function(){dl.className='imp-delta';},2000);
+  }else if(!show&&d>0){
+    impSound(true);
+    impResultFlash();
   }
   // строку итога дописываем и когда плашка скрыта: экран завершения задания — не задание
   if(!show){lastTotal=t.total;lastParts=t.parts;injectResults(t);return;}
