@@ -147,6 +147,19 @@ const css=`
   #lobby .imp-table td{padding:0}
   #lobby .lobby-rules h3{margin-bottom:3px}
 }
+/* На телефоне лобби занимает весь экран под шапкой; на айфоне по бокам
+   остаются отступы под вырез (safe-area), на андроиде они равны нулю. */
+@media (max-height:640px),(pointer:coarse){
+  #lobby{padding:0!important}
+  #lobby>.lobby-card{
+    width:100%!important;max-width:none!important;
+    height:100%!important;min-height:100%!important;
+    margin:0!important;border:0!important;border-radius:0!important;
+    padding:10px calc(16px + env(safe-area-inset-right,0px)) 10px calc(16px + env(safe-area-inset-left,0px))!important;
+    align-content:center;align-items:center;
+  }
+  #lobby .lobby-rules,#lobby .lobby-team{max-height:100%;min-height:0}
+}
 /* --- отклик плашки импульса на прибавку и штраф --- */
 #impulse-plaque .imp-value.imp-bump{animation:impBump .55s cubic-bezier(.2,1.6,.4,1)}
 @keyframes impBump{0%{transform:scale(1)}35%{transform:scale(1.34)}100%{transform:scale(1)}}
