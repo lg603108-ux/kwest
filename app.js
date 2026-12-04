@@ -708,8 +708,7 @@ function node(name){var r=room();return (r&&r.tasks&&r.tasks[name])||null;}
 
 // ——— какие счётчики задания сколько стоят ———
 var WATCH={
-task02:[{id:'hint',get:function(n){return num(n.hintLevel);},p:P_HINT,w:'подсказка'},
-        {id:'tries',get:function(n){return num(n.attempts);},p:P_ERR,w:'ошибка'}],
+task02:[{id:'hint',get:function(n){return num(n.hintLevel);},p:P_HINT,w:'подсказка'}],
 task04:[{id:'hint',get:function(n){return sum(n.hintLevel);},p:P_HINT,w:'подсказка'},
         {id:'tries',get:function(n){return sum(n.attempts);},p:P_ERR,w:'ошибка'},
         {id:'reps',get:function(n){return num(n.replays);},p:P_REPLAY,w:'повтор'}],
@@ -801,13 +800,14 @@ function earnedOf(name){
     var t=num(n.target)||800,step=t/10;
     return Math.max(0,Math.min(9,Math.floor(num(n.charge)/step)))*10;
   }
-  // Шифр, танец, код ядра и город: сотня видна с началом задания и тает от штрафов.
-  var stages=SHOW_STAGES[name]||[];
-  return stages.indexOf(String(n.stage||''))>=0?100:0;
+  // Шифр, танец, код ядра и город: сотня только по завершении, авансом не даём.
+  return 0;
 }
 function scoreOf(name){
   if(!node(name)&&name!=='task01')return 0;
-  return Math.max(0,Math.min(100,earnedOf(name)-Math.round(penaltyOf(name))));
+  // Штраф идущего задания уменьшает общий импульс сразу: после обороны 100
+  // подсказка даёт 85, а сотня добавится по завершении.
+  return Math.min(100,earnedOf(name)-Math.round(penaltyOf(name)));
 }
 function totals(){
   var out={total:0,max:ORDER.length*100,parts:[]};
@@ -818,6 +818,7 @@ function totals(){
     out.parts.push({name:name,title:TITLES[name]||name,score:sc,done:done});
     out.total+=sc;
   });
+  out.total=Math.max(0,out.total);
   return out;
 }
 try{window.__impulseTotal=function(){try{return totals().total;}catch(e){return 0;}};
