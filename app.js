@@ -120,6 +120,33 @@ const css=`
 #role>.brief-card .lobby-buttons{gap:8px;flex-wrap:wrap;margin-top:10px}
 #role>.brief-card.join-mode #role-buttons,#role>.brief-card.join-mode #role-hint,#role>.brief-card.create-mode #role-buttons,#role>.brief-card.create-mode #role-hint{display:none}
 }
+/* --- Лобби: правила импульса слева, команда справа --- */
+#lobby>.lobby-card{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:stretch;gap:10px 18px;padding:10px 14px}
+#lobby .lobby-rules{min-width:0;display:flex;flex-direction:column;justify-content:center;padding:8px 12px;background:rgba(10,26,30,.55);border:1px solid rgba(190,245,245,.25);border-radius:12px}
+#lobby .lobby-rules h3{margin:0 0 5px;font-size:clamp(9px,1.5vh,11px);line-height:1.2;letter-spacing:.13em;text-transform:uppercase;color:#9fd8d8;font-weight:700}
+#lobby .imp-table{width:100%;border-collapse:collapse}
+#lobby .imp-table td{padding:1px 0;font-size:clamp(11px,1.75vh,14px);line-height:1.22;color:#fff;white-space:nowrap}
+#lobby .imp-table td.v{width:46px;text-align:right;padding-right:8px;font-size:clamp(13px,2.1vh,17px);font-weight:700}
+#lobby .imp-table td.v.plus{color:#30e5dc;font-weight:800}
+#lobby .imp-sub{margin:7px 0 2px;font-size:clamp(9px,1.4vh,10px);letter-spacing:.1em;text-transform:uppercase;color:#9fd8d8}
+#lobby .lobby-team{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(3px,.8vh,6px)}
+#lobby .lobby-team h2{margin:0;font-size:clamp(15px,2.6vh,21px);line-height:1.15;text-align:left;text-transform:none;color:#fff}
+#lobby .lobby-team .note{margin:0;font-size:clamp(10px,1.6vh,13px);line-height:1.3;color:#9fd8d8}
+#lobby .lobby-team .player-info{padding:0;font-size:clamp(10px,1.6vh,13px);color:#fff}
+#lobby .lobby-team .player-info small{display:block;margin-top:2px;font-size:10px;color:#7ec8c8}
+#lobby .lobby-team .roomcode{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin:0;padding:6px 10px;background:rgba(9,24,28,.72);border:1px solid rgba(190,245,245,.28);border-radius:10px}
+#lobby .lobby-team .roomcode-main{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
+#lobby .lobby-team .roomcode-main span{display:block;margin:0;font-size:clamp(8px,1.3vh,10px);color:#9fd8d8;white-space:normal}
+#lobby .lobby-team .roomcode-main strong{display:block;margin:0;font-size:clamp(16px,2.9vh,24px);line-height:1;letter-spacing:.04em}
+#lobby .lobby-team .roomcode-main button{min-height:clamp(28px,4.2vh,34px);padding:0 10px;border-radius:7px;font-size:clamp(9px,1.5vh,12px)}
+#lobby .lobby-team .roomqr{width:clamp(60px,13vh,80px);padding:3px;border-radius:7px}
+#lobby .lobby-team .roomqr img,#lobby .lobby-team .roomqr canvas{display:block;width:100%;height:100%}
+#lobby .lobby-team .lobby-start{width:100%;margin:0;min-height:clamp(36px,5.8vh,44px);padding:0 12px;font-size:clamp(12px,1.9vh,15px);border-radius:10px}
+@media (max-height:340px){
+  #lobby>.lobby-card{gap:6px 14px;padding:7px 12px}
+  #lobby .imp-table td{padding:0}
+  #lobby .lobby-rules h3{margin-bottom:3px}
+}
 `;
 const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
 })();
@@ -449,10 +476,22 @@ $('join-go').onclick=async()=>{if(!window.NET){$('role-status').textContent='Н�
 function renderLobby(room){preloadVideo('prologue_volt_city.mp4');preloadVideo('v01_intro.mp4');const host=$('lobby').querySelector('.lobby-card')||$('lobby').firstElementChild;if(!host)return;const isCap=!!(room&&room.captain===NET.uid);const list=room?Object.entries(room.players||{}):[];const online=list.filter(([uid,p])=>p.connected!==false).length;const size=(room&&room.state&&room.state.teamSize)||2;const full=online>=size;const ph=room.state&&room.state.phase;
 const sig=[isCap?1:0,online,size,ph,room?room.code:'',list.map(([u,p])=>u+(p.connected!==false?1:0)+(p.name||'')).join(',')].join('|');
 if(host.dataset.sig===sig)return;host.dataset.sig=sig;
-host.innerHTML='<h2>Команда на связи</h2>'
+host.innerHTML='<div class="lobby-rules"><h3>Импульс команды</h3>'
++'<table class="imp-table"><tbody><tr><td class="v plus">+100</td><td>задание пройдено</td></tr></tbody></table>'
++'<div class="imp-sub">Штрафы</div>'
++'<table class="imp-table"><tbody>'
++'<tr><td class="v">−15</td><td>подсказка</td></tr>'
++'<tr><td class="v">−25</td><td>помощь Вольта</td></tr>'
++'<tr><td class="v">−8</td><td>неверная попытка</td></tr>'
++'<tr><td class="v">−5</td><td>повтор просмотра</td></tr>'
++'</tbody></table></div>'
++'<div class="lobby-team">'
++'<h2>Команда на связи</h2>'
 +'<p class="note">'+(room?(ph==='result'?'Оборона завершена. Ждите, пока капитан запустит повтор.':(isCap?(full?'Все в сборе — можно начинать квест.':'Ожидание игроков: подключилось '+online+' из '+size+'.'):'Подключилось '+online+' из '+size+'. Ждём старта капитана…')):'Подключаемся…')+'</p>'
 +'<div class="player-info"><strong>'+(isCap?'Капитан: ':'Игрок: ')+esc(player)+'</strong>'+(room&&!NET.captainOnline()?'<small>⚠ капитан не на связи — выбираем нового</small>':'')+'</div>'
-+'<div class="roomcode"><div class="roomcode-main"><span>Код команды</span><strong id="room-code">'+(room?room.code.toLowerCase():'…')+'</strong><button class="secondary" id="room-copy" type="button">Копировать</button></div><div class="roomqr" id="room-qr"></div>'+(isCap?'<button class="primary lobby-start'+(ph==='lobby'?'':' hidden')+'" id="start-quest" type="button"'+(!full?' disabled':'')+'>Начать квест →</button>':'')+'</div>';
++'<div class="roomcode"><div class="roomcode-main"><span>Код команды</span><strong id="room-code">'+(room?room.code.toLowerCase():'…')+'</strong><button class="secondary" id="room-copy" type="button">Копировать</button></div><div class="roomqr" id="room-qr"></div></div>'
++(isCap?'<button class="primary lobby-start'+(ph==='lobby'?'':' hidden')+'" id="start-quest" type="button'+(!full?' disabled':'')+'>Начать квест →</button>':'')
++'</div>';
 const qrEl=host.querySelector('#room-qr');
 if(qrEl&&room&&window.QRCode){const code=room.code.toLowerCase();if(qrEl.dataset.code!==code){qrEl.dataset.code=code;qrEl.innerHTML='';try{new QRCode(qrEl,{text:location.origin+location.pathname+'?room='+code,width:104,height:104,correctLevel:QRCode.CorrectLevel.M});}catch(e){}}}
 }
