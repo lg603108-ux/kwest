@@ -666,7 +666,7 @@
     function brickMat(lm, hm) {
       var t2 = brickBase.clone(); t2.needsUpdate = true; t2.wrapS = t2.wrapT = THREE.RepeatWrapping;
       t2.repeat.set(Math.max(1, lm / 2.4), Math.max(1, hm / 2.4));
-      return new THREE.MeshLambertMaterial({ map: t2, color: 0x7d8a8f });
+      return new THREE.MeshBasicMaterial({ map: t2, color: 0x8f999d });
     }
     function concMat(lm, hm) {
       var t2 = concBase ? concBase.clone() : null;
@@ -2222,7 +2222,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   planTunnels = function () {
     TUNNELS = []; TUNNEL_STEPS = [];
     if (TOUR.length < 40) return;
-    var fr = [], n, q;   // тоннели квеста: строятся под каждым провалом (quest-under.js)
+    var fr = [0.14, 0.36, 0.58, 0.8], n, q;
     for (n = 0; n < fr.length; n++) {
       var k = Math.round(fr[n] * (TOUR.length - 1));
       for (var d = 0; d < 16; d++) {
@@ -2378,11 +2378,6 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     WORLD.add(g);
     var env = { TEX: TEX, GLOW: glowTex(), MIST: glowTex() };
     if (window.QUEST_UNDER) window.QUEST_UNDER.pit(g, env, { rx: 6.6, rz: 7.8, depth: 8.6 });
-    var under = new THREE.Group();
-    under.position.set(h.x, -8.6, h.z); under.rotation.y = yaw;
-    under.name = 'under';
-    WORLD.add(under);
-    if (window.QUEST_UNDER) window.QUEST_UNDER.tunnel(under, env, { z0: -2, z1: -23, w: 4.4, h: 3.2, top: 11.2 });
     h.mesh = g;
   }
 
@@ -2538,10 +2533,15 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       viewY = -8.6 * kf * kf;
       if (phaseT > 1.35) {
         var pt = PIT_FALL.p;
-        phase = 'run'; phaseT = 0; PIT_ROOM = { p: pt };
-        pos.x = pt.x - pt.dir.x * 8.0;
-        pos.z = pt.z - pt.dir.z * 8.0;
-        viewY = -8.72;
+        phase = 'run'; phaseT = 0; PIT_ROOM = null;
+        if (pt.tun) {
+          if (pt.tun.horiz) { pos.x = pt.tun.s0 + 27.5; pos.z = pt.tun.cside; }
+          else { pos.x = pt.tun.cside; pos.z = pt.tun.s0 + 27.5; }
+        } else {
+          pos.x = pt.x - pt.dir.x * 9.0;
+          pos.z = pt.z - pt.dir.z * 9.0;
+        }
+        viewY = -8.6;
         yaw = Math.atan2(pt.dir.x, pt.dir.z);
         PIT_FALL = null;
       }
