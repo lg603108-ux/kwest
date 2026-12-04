@@ -147,6 +147,19 @@ const css=`
   #lobby .imp-table td{padding:0}
   #lobby .lobby-rules h3{margin-bottom:3px}
 }
+/* --- отклик плашки импульса на прибавку и штраф --- */
+#impulse-plaque .imp-value.imp-bump{animation:impBump .55s cubic-bezier(.2,1.6,.4,1)}
+@keyframes impBump{0%{transform:scale(1)}35%{transform:scale(1.34)}100%{transform:scale(1)}}
+#impulse-plaque .imp-delta.plus{background:rgba(8,34,36,.95);border-color:rgba(48,229,220,.65);color:#30e5dc}
+.imp-result-card.imp-pop{animation:impPop .8s ease-out}
+@keyframes impPop{
+  0%{box-shadow:0 0 18px rgba(48,229,220,.18)}
+  35%{box-shadow:0 0 0 5px rgba(48,229,220,.32),0 0 34px rgba(48,229,220,.7)}
+  100%{box-shadow:0 0 18px rgba(48,229,220,.18)}
+}
+@media (prefers-reduced-motion:reduce){
+  #impulse-plaque .imp-value.imp-bump,.imp-result-card.imp-pop{animation:none}
+}
 `;
 const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
 })();
@@ -746,17 +759,36 @@ function penaltyOf(name){
   }
   return p;
 }
+// Сколько из 100 задание уже заработало. Часть заданий идёт порциями
+// (по раундам, участкам, фрагментам, процентам зарядки), остальные — целиком в конце.
+function earnedOf(name){
+  if(name==='task01')return doneTask('task01')?100:0;
+  var n=node(name);if(!n)return 0;
+  if(doneTask(name))return 100;
+  if(name==='task03'||name==='task04'||name==='task07'){
+    var r=Math.max(0,Math.min(9,num(n.round)));
+    return r*10;
+  }
+  if(name==='task05'){
+    var f=Math.max(0,Math.min(3,num(n.fragment)));
+    return f*25;
+  }
+  if(name==='task09'){
+    var t=num(n.target)||800,step=t/10;
+    return Math.max(0,Math.min(9,Math.floor(num(n.charge)/step)))*10;
+  }
+  return 0;
+}
 function scoreOf(name){
   if(!node(name)&&name!=='task01')return 0;
-  return Math.max(0,Math.min(100,100-Math.round(penaltyOf(name))));
+  return Math.max(0,Math.min(100,earnedOf(name)-Math.round(penaltyOf(name))));
 }
 function totals(){
   var out={total:0,max:ORDER.length*100,parts:[]};
   ORDER.forEach(function(name){
-    var done=doneTask(name),sc=0;
-    // Задание даёт импульс, когда оно пройдено. Пока идёт — на плашке остаётся
-    // только уже накопленное (иначе «шифр ещё не начался, а импульс уже 200»).
-    if(done)sc=scoreOf(name);
+    var done=doneTask(name),sc=scoreOf(name);
+    // Часть заданий отдаёт импульс порциями по ходу (раунды, участки, фрагменты,
+    // зарядка), остальные — все 100 в момент завершения. До старта задания 0.
     out.parts.push({name:name,title:TITLES[name]||name,score:sc,done:done});
     out.total+=sc;
   });
@@ -796,24 +828,62 @@ function placeIn(e,ph){
   e.classList.remove('in-row');e.classList.remove('hud-panel');
   return false;
 }
+function impSound(up){
+  try{sound(up?'sfx_imp_plus.mp3':'sfx_ui_error.mp3',up?.35:.22);}catch(e){}
+}
+function impPlus(d,val){
+  impSound(true);
+  if(val){
+    val.classList.remove('imp-bump');void val.offsetWidth;val.classList.add('imp-bump');
+    setTimeout(function(){val.classList.remove('imp-bump');},560);
+  }
+  var e=document.getElementById('impulse-plaque'),dl=e&&e.querySelector('.imp-delta');
+  if(dl){
+    dl.textContent='+'+d;
+    dl.className='imp-delta show plus';
+    clearTimeout(paint._t);
+    paint._t=setTimeout(function(){dl.className='imp-delta';},1600);
+  }
+}
+// Прибавка в момент завершения: плашки на экране уже нет, поэтому вспыхивает
+// та же строка «ИМПУЛЬС КОМАНДЫ — N», которая там стоит.
+function impResultFlash(){
+  setTimeout(function(){
+    var el=document.querySelector('.imp-result-card')||document.getElementById('imp-t7');
+    if(!el)return;
+    el.classList.remove('imp-pop');void el.offsetWidth;el.classList.add('imp-pop');
+    setTimeout(function(){el.classList.remove('imp-pop');},800);
+  },180);
+}
 function paint(){
   var e=plaque(),ph=phase(),t=totals(),val=e.querySelector('.imp-value'),dl=e.querySelector('.imp-delta');
   val.textContent=t.total;
   var show=showScreen(ph);
   if(show)placeIn(e,ph);
   e.style.display=show?'inline-flex':'none';
+  var prev=lastTotal,d=prev===null?0:t.total-prev;
+  if(d>0){
+    impPlus(d,show?val:null);
+    if(!show)impResultFlash();
+  }else if(d<0&&show){
+    var why=(lastPenalty&&Date.now()-lastPenalty.at<4000)?(' '+lastPenalty.why):'';
+    dl.textContent='−'+Math.abs(d)+why;
+    dl.className='imp-delta show';
+    impSound(false);
+    clearTimeout(paint._t);
+    paint._t=setTimeout(function(){dl.className='imp-delta';},1600);
+  }else if(d===0&&show&&lastPenalty&&Date.now()-lastPenalty.at<1500){
+    // Задание с отложенной сотней: штраф есть, но число пока 0 —
+    // надпись всё равно показываем, иначе подсказка выглядит бесплатной.
+    dl.textContent='−'+lastPenalty.pts+' '+lastPenalty.why;
+    dl.className='imp-delta show';
+    impSound(false);
+    lastPenalty=null;
+    clearTimeout(paint._t);
+    paint._t=setTimeout(function(){dl.className='imp-delta';},1600);
+  }
   // строку итога дописываем и когда плашка скрыта: экран завершения задания — не задание
   if(!show){lastTotal=t.total;lastParts=t.parts;injectResults(t);return;}
-  if(lastTotal!==null&&t.total!==lastTotal){
-    var d=t.total-lastTotal;
-    if(d<0){
-      var why=(lastPenalty&&Date.now()-lastPenalty.at<4000)?(' '+lastPenalty.why):'';
-      dl.textContent='−'+Math.abs(d)+why;
-      dl.className='imp-delta show';
-      clearTimeout(paint._t);
-      paint._t=setTimeout(function(){dl.className='imp-delta';},1600);
-    }
-  }
   lastTotal=t.total;lastParts=t.parts;
   injectResults(t);
 }
