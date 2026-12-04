@@ -2213,7 +2213,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   planTunnels = function () {
     TUNNELS = []; TUNNEL_STEPS = [];
     if (TOUR.length < 40) return;
-    var fr = [0.25, 0.65], n, q;
+    var fr = [0.14, 0.36, 0.58, 0.8], n, q;
     for (n = 0; n < fr.length; n++) {
       var k = Math.round(fr[n] * (TOUR.length - 1));
       for (var d = 0; d < 16; d++) {
@@ -2294,12 +2294,21 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
           }
         }
         if (kp === null) kp = mid;
+        var tunHere = null;
+        for (var tq = 0; tq < TUNNELS.length; tq++) {
+          var tk = TUNNEL_STEPS[tq];
+          if (tk !== undefined && sectionOfStep(tk) === s) tunHere = TUNNELS[tq];
+        }
         var busy = false;
         for (var h2 = 0; h2 < HAZARDS.length; h2++) if (HAZARDS[h2].k === kp) busy = true;
         if (busy) { kp = kp + 1; busy = false; for (var h3 = 0; h3 < HAZARDS.length; h3++) if (HAZARDS[h3].k === kp) busy = true; }
         if (!busy) {
           var hp = { type: 'pit', k: kp, x: cellX(TOUR[kp].i), z: cellZ(TOUR[kp].j),
-                     dir: dirAtStep(kp), cool: 0, mesh: null };
+                     dir: dirAtStep(kp), cool: 0, mesh: null, tun: tunHere };
+          if (tunHere) {
+            hp.x = tunHere.horiz ? tunHere.s0 + 27.5 : tunHere.cside;
+            hp.z = tunHere.horiz ? tunHere.cside : tunHere.s0 + 27.5;
+          }
           HAZARDS.push(hp); PITS.push(hp);
         }
       }
@@ -2408,61 +2417,6 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       var alongX = Math.abs(h.dir.x) > 0.5;
       addRect(h.x - h.dir.z * px, h.z + h.dir.x * px, alongX ? 10.5 : 2.0, alongX ? 2.0 : 10.5);
     });
-    // подземный ход под провалом — как тоннель в квесте: кирпич, трубы, лампы, лестница наверх
-    var RL = 26, HW = 4.8, HY = 3.2;
-    var brickT = TEX.wall ? TEX.wall.clone() : null;
-    if (brickT) { brickT.needsUpdate = true; brickT.wrapS = brickT.wrapT = THREE.RepeatWrapping; }
-    function brick(lm, hm) {
-      var t2 = brickT ? brickT.clone() : null;
-      if (t2) { t2.needsUpdate = true; t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(Math.max(1, lm / 2.4), Math.max(1, hm / 2.4)); }
-      return new THREE.MeshLambertMaterial({ map: t2, color: 0x7d8a8f });
-    }
-    var fl = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, 0.3, RL), botM);
-    fl.position.set(0, -D - 0.15, 0); g.add(fl);
-    [-1, 1].forEach(function (sd) {
-      var w = new THREE.Mesh(new THREE.BoxGeometry(0.4, HY + 1, RL), brick(RL, HY));
-      w.position.set(sd * HW, -D + (HY + 1) / 2, 0); g.add(w);
-    });
-    var back = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, HY + 1, 0.4), brick(HW * 2, HY));
-    back.position.set(0, -D + (HY + 1) / 2, -RL / 2 + 0.2); g.add(back);
-    var ceil = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, 0.3, RL), new THREE.MeshLambertMaterial({ color: 0x1c2427 }));
-    ceil.position.set(0, -D + HY, 0); g.add(ceil);
-    var portal = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, HY, 0.7), brick(HW * 2, HY));
-    portal.position.set(0, -D + HY / 2, RL / 2 - 6.5); g.add(portal);
-    var pipeM = new THREE.MeshLambertMaterial({ color: 0x11171a });
-    [-1, 1].forEach(function (sd) {
-      [0.5, 2.4].forEach(function (py, kk) {
-        var pm = new THREE.Mesh(new THREE.CylinderGeometry(kk ? 0.08 : 0.16, kk ? 0.08 : 0.16, RL - 2, 8), pipeM);
-        pm.rotation.x = Math.PI / 2;
-        pm.position.set(sd * (HW - 0.35), -D + py, 0); g.add(pm);
-      });
-    });
-    for (var lz = -9; lz <= 5; lz += 4.6) {
-      var lampB2 = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.1, 0.24), new THREE.MeshBasicMaterial({ color: 0xcffbf5 }));
-      lampB2.position.set(0, -D + HY - 0.25, lz); g.add(lampB2);
-      var lg2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x8ff2ea, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 }));
-      lg2.scale.set(5, 4, 1); lg2.position.set(0, -D + HY - 0.5, lz); g.add(lg2);
-      var pd = new THREE.Mesh(new THREE.CircleGeometry(1.6 + rnd(), 14),
-        new THREE.MeshPhongMaterial({ color: 0x26363a, shininess: 90, specular: 0x6f9ba0, transparent: true, opacity: 0.55 }));
-      pd.rotation.x = -Math.PI / 2; pd.position.set((rnd() - 0.5) * 5, -D + 0.03, lz + 1.4); g.add(pd);
-    }
-    var STEPS = 22, RISE = D / STEPS, TREAD = 4.2 / STEPS;
-    for (var st2 = 0; st2 < STEPS; st2++) {
-      var sz2 = RL / 2 - 4.2 + st2 * TREAD + TREAD / 2;
-      var sy2 = -D + RISE * (st2 + 1);
-      var tr = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.28, TREAD * 1.05), new THREE.MeshPhongMaterial({ color: 0x1f2b30, shininess: 45 }));
-      tr.position.set(0, sy2 - 0.14, sz2); g.add(tr);
-      var rs = new THREE.Mesh(new THREE.BoxGeometry(5.4, RISE + 0.06, 0.06), new THREE.MeshLambertMaterial({ color: 0x1d272b }));
-      rs.position.set(0, sy2 + RISE / 2 - 0.14, sz2 - TREAD / 2); g.add(rs);
-    }
-    [-1, 1].forEach(function (sd3) {
-      var sw2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, D + 1.2, 4.4), brick(4.4, D));
-      sw2.position.set(sd3 * 2.95, -D / 2 + 0.2, RL / 2 - 2.1); g.add(sw2);
-      var cope = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.14, 4.6), new THREE.MeshLambertMaterial({ color: 0x2a3438 }));
-      cope.position.set(sd3 * 2.95, 0.15, RL / 2 - 2.1); g.add(cope);
-    });
-    var topGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xbff7f2, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }));
-    topGlow.scale.set(7, 6, 1); topGlow.position.set(0, -0.5, RL / 2 - 1.6); g.add(topGlow);
     h.mesh = g;
   }
 
@@ -2617,11 +2571,17 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       var kf = Math.min(1, phaseT / 0.9);
       viewY = -8.6 * kf * kf;
       if (phaseT > 1.35) {
-        phase = 'run'; phaseT = 0; PIT_ROOM = { p: PIT_FALL.p };
-        pos.x = PIT_FALL.p.x - PIT_FALL.p.dir.x * 11.0;
-        pos.z = PIT_FALL.p.z - PIT_FALL.p.dir.z * 11.0;
+        var pt = PIT_FALL.p;
+        phase = 'run'; phaseT = 0; PIT_ROOM = null;
+        if (pt.tun) {
+          if (pt.tun.horiz) { pos.x = pt.tun.s0 + 27.5; pos.z = pt.tun.cside; }
+          else { pos.x = pt.tun.cside; pos.z = pt.tun.s0 + 27.5; }
+        } else {
+          pos.x = pt.x - pt.dir.x * 11.0;
+          pos.z = pt.z - pt.dir.z * 11.0;
+        }
         viewY = -8.6;
-        yaw = Math.atan2(-PIT_FALL.p.dir.x, -PIT_FALL.p.dir.z);
+        yaw = Math.atan2(-pt.dir.x, -pt.dir.z);
         PIT_FALL = null;
       }
     } else if (phase === 'climb') {
