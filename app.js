@@ -123,25 +123,25 @@ const css=`
 /* --- Лобби: правила импульса слева, команда справа --- */
 #lobby>.lobby-card{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:stretch;gap:10px 18px;padding:10px 14px}
 #lobby .lobby-rules{min-width:0;display:flex;flex-direction:column;justify-content:center;padding:8px 12px;background:rgba(10,26,30,.55);border:1px solid rgba(190,245,245,.25);border-radius:12px}
-#lobby .lobby-rules h3{margin:0 0 5px;font-size:clamp(9px,1.5vh,11px);line-height:1.2;letter-spacing:.13em;text-transform:uppercase;color:#9fd8d8;font-weight:700}
+#lobby .lobby-rules h3{margin:0 0 6px;font-size:clamp(10px,1.8vh,13px);line-height:1.2;letter-spacing:.13em;text-transform:uppercase;color:#9fd8d8;font-weight:700}
 #lobby .imp-table{width:100%;border-collapse:collapse}
-#lobby .imp-table td{padding:1px 0;font-size:clamp(11px,1.75vh,14px);line-height:1.22;color:#fff;white-space:nowrap}
-#lobby .imp-table td.v{width:46px;text-align:right;padding-right:8px;font-size:clamp(13px,2.1vh,17px);font-weight:700}
+#lobby .imp-table td{padding:1px 0;font-size:clamp(14px,2.2vh,17px);line-height:1.22;color:#fff;white-space:nowrap}
+#lobby .imp-table td.v{width:52px;text-align:right;padding-right:10px;font-size:clamp(16px,2.6vh,20px);font-weight:700}
 #lobby .imp-table td.v.plus{color:#30e5dc;font-weight:800}
-#lobby .imp-sub{margin:7px 0 2px;font-size:clamp(9px,1.4vh,10px);letter-spacing:.1em;text-transform:uppercase;color:#9fd8d8}
+#lobby .imp-sub{margin:8px 0 3px;font-size:clamp(10px,1.6vh,12px);letter-spacing:.1em;text-transform:uppercase;color:#9fd8d8}
 #lobby .lobby-team{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(3px,.8vh,6px)}
-#lobby .lobby-team h2{margin:0;font-size:clamp(15px,2.6vh,21px);line-height:1.15;text-align:left;text-transform:none;color:#fff}
-#lobby .lobby-team .note{margin:0;font-size:clamp(10px,1.6vh,13px);line-height:1.3;color:#9fd8d8}
-#lobby .lobby-team .player-info{padding:0;font-size:clamp(10px,1.6vh,13px);color:#fff}
+#lobby .lobby-team h2{margin:0;font-size:clamp(18px,3.2vh,26px);line-height:1.15;text-align:left;text-transform:none;color:#fff}
+#lobby .lobby-team .note{margin:0;font-size:clamp(12px,1.9vh,15px);line-height:1.3;color:#9fd8d8}
+#lobby .lobby-team .player-info{padding:0;font-size:clamp(12px,1.9vh,15px);color:#fff}
 #lobby .lobby-team .player-info small{display:block;margin-top:2px;font-size:10px;color:#7ec8c8}
 #lobby .lobby-team .roomcode{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin:0;padding:6px 10px;background:rgba(9,24,28,.72);border:1px solid rgba(190,245,245,.28);border-radius:10px}
 #lobby .lobby-team .roomcode-main{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
-#lobby .lobby-team .roomcode-main span{display:block;margin:0;font-size:clamp(8px,1.3vh,10px);color:#9fd8d8;white-space:normal}
-#lobby .lobby-team .roomcode-main strong{display:block;margin:0;font-size:clamp(16px,2.9vh,24px);line-height:1;letter-spacing:.04em}
-#lobby .lobby-team .roomcode-main button{min-height:clamp(28px,4.2vh,34px);padding:0 10px;border-radius:7px;font-size:clamp(9px,1.5vh,12px)}
-#lobby .lobby-team .roomqr{width:clamp(60px,13vh,80px);padding:3px;border-radius:7px}
+#lobby .lobby-team .roomcode-main span{display:block;margin:0;font-size:clamp(10px,1.5vh,12px);color:#9fd8d8;white-space:normal}
+#lobby .lobby-team .roomcode-main strong{display:block;margin:0;font-size:clamp(20px,3.6vh,28px);line-height:1;letter-spacing:.04em}
+#lobby .lobby-team .roomcode-main button{min-height:clamp(32px,5vh,38px);padding:0 12px;border-radius:8px;font-size:clamp(11px,1.8vh,14px)}
+#lobby .lobby-team .roomqr{width:clamp(64px,14vh,86px);padding:3px;border-radius:7px}
 #lobby .lobby-team .roomqr img,#lobby .lobby-team .roomqr canvas{display:block;width:100%;height:100%}
-#lobby .lobby-team .lobby-start{width:100%;margin:0;min-height:clamp(36px,5.8vh,44px);padding:0 12px;font-size:clamp(12px,1.9vh,15px);border-radius:10px}
+#lobby .lobby-team .lobby-start{width:100%;margin:0;flex:0 0 auto;min-height:clamp(46px,8vh,54px)!important;padding:0 14px;font-size:clamp(14px,2.4vh,18px)!important;border-radius:10px}
 @media (max-height:340px){
   #lobby>.lobby-card{gap:6px 14px;padding:7px 12px}
   #lobby .imp-table td{padding:0}
@@ -159,6 +159,7 @@ const css=`
     align-content:center;align-items:center;
   }
   #lobby .lobby-rules,#lobby .lobby-team{max-height:100%;min-height:0}
+  #lobby .lobby-team{flex-shrink:0}
 }
 /* --- отклик плашки импульса на прибавку и штраф --- */
 #impulse-plaque .imp-value.imp-bump{animation:impBump .55s cubic-bezier(.2,1.6,.4,1)}
