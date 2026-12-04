@@ -715,7 +715,7 @@ function node(name){var r=room();return (r&&r.tasks&&r.tasks[name])||null;}
 
 // ——— какие счётчики задания сколько стоят ———
 var WATCH={
-task02:[{id:'hint',get:function(n){return num(n.hintLevel);},p:P_HINT,w:'подсказка'}],
+task02:[{id:'hint',get:function(n){return num(n.hintLevel);},p:function(v){return v>=3?P_VOLT:P_HINT;},w:'подсказка'}],
 task04:[{id:'hint',get:function(n){return sum(n.hintLevel);},p:P_HINT,w:'подсказка'},
         {id:'tries',get:function(n){return sum(n.attempts);},p:P_ERR,w:'ошибка'},
         {id:'reps',get:function(n){return num(n.replays);},p:P_REPLAY,w:'повтор'}],
