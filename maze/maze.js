@@ -2408,45 +2408,61 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       var alongX = Math.abs(h.dir.x) > 0.5;
       addRect(h.x - h.dir.z * px, h.z + h.dir.x * px, alongX ? 10.5 : 2.0, alongX ? 2.0 : 10.5);
     });
-    // подвал под провалом: пол, стены, потолок, лестница у дальнего края
-    var RL = 26;
-    var fl = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.3, RL), botM);
+    // подземный ход под провалом — как тоннель в квесте: кирпич, трубы, лампы, лестница наверх
+    var RL = 26, HW = 4.8, HY = 3.2;
+    var brickT = TEX.wall ? TEX.wall.clone() : null;
+    if (brickT) { brickT.needsUpdate = true; brickT.wrapS = brickT.wrapT = THREE.RepeatWrapping; }
+    function brick(lm, hm) {
+      var t2 = brickT ? brickT.clone() : null;
+      if (t2) { t2.needsUpdate = true; t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(Math.max(1, lm / 2.4), Math.max(1, hm / 2.4)); }
+      return new THREE.MeshLambertMaterial({ map: t2, color: 0x7d8a8f });
+    }
+    var fl = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, 0.3, RL), botM);
     fl.position.set(0, -D - 0.15, 0); g.add(fl);
     [-1, 1].forEach(function (sd) {
-      var w = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.3, RL), conc);
-      w.position.set(sd * 4.8, -D + 1.65, 0); g.add(w);
+      var w = new THREE.Mesh(new THREE.BoxGeometry(0.4, HY + 1, RL), brick(RL, HY));
+      w.position.set(sd * HW, -D + (HY + 1) / 2, 0); g.add(w);
     });
-    var back = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.3, 0.4), conc);
-    back.position.set(0, -D + 1.65, -RL / 2 + 0.2); g.add(back);
-    var front = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.3, 0.4), conc);
-    front.position.set(0, -D + 1.65, RL / 2 - 0.2); g.add(front);
-    var ceil = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.3, RL), conc2);
-    ceil.position.set(0, -D + 3.4, 0); g.add(ceil);
-    for (var lz = -7; lz <= 7; lz += 7) {
-      var lampB = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.3), new THREE.MeshBasicMaterial({ color: 0x8fe8e0 }));
-      lampB.position.set(0, -D + 3.2, lz); g.add(lampB);
-      var lg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x8ff2ea, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.45 }));
-      lg.scale.set(5, 4, 1); lg.position.set(0, -D + 2.9, lz); g.add(lg);
-    }
-    var ladderGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x9ff4ec, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 }));
-    ladderGlow.scale.set(7, 11, 1); ladderGlow.position.set(0, -D + 2.4, 11.8); g.add(ladderGlow);
-    // лестница наверх у дальнего края
-    var railM = new THREE.MeshPhongMaterial({ color: 0x7d8a8f, shininess: 60 });
-    [-0.42, 0.42].forEach(function (sd) {
-      var rail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 9.4, 8), railM);
-      rail.position.set(sd, -D + 4.6, 11.9); g.add(rail);
+    var back = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, HY + 1, 0.4), brick(HW * 2, HY));
+    back.position.set(0, -D + (HY + 1) / 2, -RL / 2 + 0.2); g.add(back);
+    var ceil = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, 0.3, RL), new THREE.MeshLambertMaterial({ color: 0x1c2427 }));
+    ceil.position.set(0, -D + HY, 0); g.add(ceil);
+    var portal = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, HY, 0.7), brick(HW * 2, HY));
+    portal.position.set(0, -D + HY / 2, RL / 2 - 6.5); g.add(portal);
+    var pipeM = new THREE.MeshLambertMaterial({ color: 0x11171a });
+    [-1, 1].forEach(function (sd) {
+      [0.5, 2.4].forEach(function (py, kk) {
+        var pm = new THREE.Mesh(new THREE.CylinderGeometry(kk ? 0.08 : 0.16, kk ? 0.08 : 0.16, RL - 2, 8), pipeM);
+        pm.rotation.x = Math.PI / 2;
+        pm.position.set(sd * (HW - 0.35), -D + py, 0); g.add(pm);
+      });
     });
-    for (var st = 0; st < 14; st++) {
-      var rung = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.95, 6), railM);
-      rung.rotation.z = Math.PI / 2;
-      rung.position.set(0, -D + 0.5 + st * 0.62, 11.9); g.add(rung);
+    for (var lz = -9; lz <= 5; lz += 4.6) {
+      var lampB2 = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.1, 0.24), new THREE.MeshBasicMaterial({ color: 0xcffbf5 }));
+      lampB2.position.set(0, -D + HY - 0.25, lz); g.add(lampB2);
+      var lg2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x8ff2ea, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 }));
+      lg2.scale.set(5, 4, 1); lg2.position.set(0, -D + HY - 0.5, lz); g.add(lg2);
+      var pd = new THREE.Mesh(new THREE.CircleGeometry(1.6 + rnd(), 14),
+        new THREE.MeshPhongMaterial({ color: 0x26363a, shininess: 90, specular: 0x6f9ba0, transparent: true, opacity: 0.55 }));
+      pd.rotation.x = -Math.PI / 2; pd.position.set((rnd() - 0.5) * 5, -D + 0.03, lz + 1.4); g.add(pd);
     }
-    for (var rb2 = 0; rb2 < 5; rb2++) {
-      var bs2 = 0.5 + rnd() * 0.8;
-      var rub = new THREE.Mesh(new THREE.BoxGeometry(bs2, bs2 * 0.6, bs2), conc2);
-      rub.position.set((rnd() - 0.5) * 7, -D + bs2 * 0.3, (rnd() - 0.5) * 5 - 2);
-      rub.rotation.set(rnd(), rnd() * 3, rnd()); g.add(rub);
+    var STEPS = 22, RISE = D / STEPS, TREAD = 4.2 / STEPS;
+    for (var st2 = 0; st2 < STEPS; st2++) {
+      var sz2 = RL / 2 - 4.2 + st2 * TREAD + TREAD / 2;
+      var sy2 = -D + RISE * (st2 + 1);
+      var tr = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.28, TREAD * 1.05), new THREE.MeshPhongMaterial({ color: 0x1f2b30, shininess: 45 }));
+      tr.position.set(0, sy2 - 0.14, sz2); g.add(tr);
+      var rs = new THREE.Mesh(new THREE.BoxGeometry(5.4, RISE + 0.06, 0.06), new THREE.MeshLambertMaterial({ color: 0x1d272b }));
+      rs.position.set(0, sy2 + RISE / 2 - 0.14, sz2 - TREAD / 2); g.add(rs);
     }
+    [-1, 1].forEach(function (sd3) {
+      var sw2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, D + 1.2, 4.4), brick(4.4, D));
+      sw2.position.set(sd3 * 2.95, -D / 2 + 0.2, RL / 2 - 2.1); g.add(sw2);
+      var cope = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.14, 4.6), new THREE.MeshLambertMaterial({ color: 0x2a3438 }));
+      cope.position.set(sd3 * 2.95, 0.15, RL / 2 - 2.1); g.add(cope);
+    });
+    var topGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xbff7f2, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }));
+    topGlow.scale.set(7, 6, 1); topGlow.position.set(0, -0.5, RL / 2 - 1.6); g.add(topGlow);
     h.mesh = g;
   }
 
