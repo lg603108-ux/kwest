@@ -1771,7 +1771,8 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     sceneFog = new THREE.FogExp2(0x223a3e, 0.014);
     scene.fog = sceneFog;
 
-    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.08, 320);
+    camera = window.__cam = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.08, 320);
+    window.__world = WORLD;
     camera.position.set(pos.x, EYE, pos.z);
     scene.add(camera);
     caps = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55 * 655 / 560),
@@ -1966,6 +1967,14 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     var dx = sgn(b.i - a.i), dz = sgn(b.j - a.j);
     if (!dx && !dz) return { x: 0, z: -1 };
     return { x: dx, z: dz };
+  }
+  function safeDir(k) {
+    var d = dirAtStep(k);
+    if (d && (d.x * d.x + d.z * d.z) > 0.01) return d;
+    var a2 = TOUR[Math.max(0, k - 1)], b2 = TOUR[Math.min(TOUR.length - 1, k + 1)];
+    var dx = cellX(b2.i) - cellX(a2.i), dz = cellZ(b2.j) - cellZ(a2.j);
+    var m = Math.sqrt(dx * dx + dz * dz) || 1;
+    return { x: dx / m, z: dz / m };
   }
   function dirAtStep(k) {
     if (k < 1 || k >= TOUR.length) return null;
@@ -2304,7 +2313,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         if (busy) { kp = kp + 1; busy = false; for (var h3 = 0; h3 < HAZARDS.length; h3++) if (HAZARDS[h3].k === kp) busy = true; }
         if (!busy) {
           var hp = { type: 'pit', k: kp, x: cellX(TOUR[kp].i), z: cellZ(TOUR[kp].j),
-                     dir: dirAtStep(kp), cool: 0, mesh: null, tun: tunHere };
+                     dir: safeDir(kp), cool: 0, mesh: null, tun: tunHere };
           if (tunHere) {
             hp.x = tunHere.horiz ? tunHere.s0 + 27.5 : tunHere.cside;
             hp.z = tunHere.horiz ? tunHere.cside : tunHere.s0 + 27.5;
@@ -2363,60 +2372,17 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     });
   };
   function buildPit(h, conc, conc2) {
-    var R = 6.8, D = 8.6;
+    var yaw = Math.atan2(h.dir.x, h.dir.z);
     var g = new THREE.Group();
-    g.position.set(h.x, 0, h.z);
-    g.rotation.y = Math.atan2(h.dir.x, h.dir.z);   // локальная +z — вперёд по улице
+    g.position.set(h.x, 0, h.z); g.rotation.y = yaw;
     WORLD.add(g);
-    var deepM = new THREE.MeshLambertMaterial({ color: 0x0a1012, side: THREE.DoubleSide });
-    var funnel = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.99, R * 0.60, 5.2, 30, 1, true), deepM);
-    funnel.position.y = -2.6; g.add(funnel);
-    var botM = TEX.concrete ? new THREE.MeshLambertMaterial({ map: TEX.concrete, color: 0x414a4e })
-                            : new THREE.MeshLambertMaterial({ color: 0x414a4e });
-    var bottom = new THREE.Mesh(new THREE.CircleGeometry(R * 0.62, 26), botM);
-    bottom.rotation.x = -Math.PI / 2; bottom.position.y = -5.15; g.add(bottom);
-    // рваный асфальт по краю
-    var asph = new THREE.MeshLambertMaterial({ color: 0x1b2225 });
-    // рваная кромка асфальта: видно, что дорога обрушилась
-    var rim = new THREE.Mesh(new THREE.TorusGeometry(R + 0.25, 0.42, 6, 40), new THREE.MeshLambertMaterial({ color: 0x14191c }));
-    rim.rotation.x = Math.PI / 2; rim.position.y = -0.3; g.add(rim);
-    for (var i = 0; i < 14; i++) {
-      var a = i / 14 * Math.PI * 2 + 0.2;
-      var slab = new THREE.Mesh(new THREE.BoxGeometry(1.6 + rnd() * 1.0, 0.26, 1.8 + rnd() * 1.0), asph);
-      slab.position.set(Math.cos(a) * (R + 0.7 + rnd() * 0.9), 0.12 + rnd() * 0.05, Math.sin(a) * (R + 0.7 + rnd() * 0.9));
-      slab.rotation.set((rnd() - 0.5) * 0.5, rnd() * 3, (rnd() - 0.5) * 0.5);
-      g.add(slab);
-    }
-    var rodM = new THREE.MeshLambertMaterial({ color: 0x14191b });
-    for (var r2 = 0; r2 < 10; r2++) {
-      var ra = rnd() * Math.PI * 2, rr = R * (0.35 + rnd() * 0.55);
-      var rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.8 + rnd() * 2.4, 4), rodM);
-      rod.position.set(Math.cos(ra) * rr, -0.3 - rnd() * 2.4, Math.sin(ra) * rr);
-      rod.rotation.set(1.2 + rnd(), rnd() * 3, rnd()); g.add(rod);
-    }
-    var glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x59e6dc, transparent: true,
-      blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }));
-    glow.scale.set(11, 11, 1); glow.position.y = -2.2; g.add(glow);
-    // пыль, поднимающаяся из провала: дыру видно издалека
-    for (var sm = 0; sm < 3; sm++) {
-      var smoke = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x9fb0b2, transparent: true,
-        depthWrite: false, opacity: 0.16 - sm * 0.03 }));
-      smoke.scale.set(10 + sm * 5, 7 + sm * 4, 1);
-      smoke.position.set((rnd() - 0.5) * 3, 0.6 + sm * 1.3, (rnd() - 0.5) * 3);
-      g.add(smoke);
-    }
-    // обвал по бокам: мимо дыры не пройти, только прыжком
-    [-1, 1].forEach(function (sd) {
-      var px = sd * 9.4;
-      for (var b2 = 0; b2 < 6; b2++) {
-        var bs = 0.9 + rnd() * 1.5;
-        var ch = new THREE.Mesh(new THREE.BoxGeometry(bs, bs * 0.8, bs), conc2);
-        ch.position.set(px + (rnd() - 0.5) * 2.2, bs * 0.4, (rnd() - 0.5) * 8);
-        ch.rotation.set(rnd(), rnd() * 3, rnd()); g.add(ch);
-      }
-      var alongX = Math.abs(h.dir.x) > 0.5;
-      addRect(h.x - h.dir.z * px, h.z + h.dir.x * px, alongX ? 10.5 : 2.0, alongX ? 2.0 : 10.5);
-    });
+    var env = { TEX: TEX, GLOW: glowTex(), MIST: glowTex() };
+    if (window.QUEST_UNDER) window.QUEST_UNDER.pit(g, env, { rx: 6.6, rz: 7.8, depth: 8.6 });
+    var under = new THREE.Group();
+    under.position.set(h.x, -8.6, h.z); under.rotation.y = yaw;
+    under.name = 'under';
+    WORLD.add(under);
+    if (window.QUEST_UNDER) window.QUEST_UNDER.tunnel(under, env, { z0: -2, z1: -23, w: 4.4, h: 3.2, top: 11.2 });
     h.mesh = g;
   }
 
@@ -2572,16 +2538,11 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       viewY = -8.6 * kf * kf;
       if (phaseT > 1.35) {
         var pt = PIT_FALL.p;
-        phase = 'run'; phaseT = 0; PIT_ROOM = null;
-        if (pt.tun) {
-          if (pt.tun.horiz) { pos.x = pt.tun.s0 + 27.5; pos.z = pt.tun.cside; }
-          else { pos.x = pt.tun.cside; pos.z = pt.tun.s0 + 27.5; }
-        } else {
-          pos.x = pt.x - pt.dir.x * 11.0;
-          pos.z = pt.z - pt.dir.z * 11.0;
-        }
-        viewY = -8.6;
-        yaw = Math.atan2(-pt.dir.x, -pt.dir.z);
+        phase = 'run'; phaseT = 0; PIT_ROOM = { p: pt };
+        pos.x = pt.x - pt.dir.x * 8.0;
+        pos.z = pt.z - pt.dir.z * 8.0;
+        viewY = -8.72;
+        yaw = Math.atan2(pt.dir.x, pt.dir.z);
         PIT_FALL = null;
       }
     } else if (phase === 'climb') {
@@ -2599,7 +2560,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         var nx = pos.x + fx * sp * dt * mv, nz = pos.z + fz * sp * dt * mv;
         if (PIT_ROOM) {
           var q2 = PIT_ROOM.p, loc = roomLocal(nx, nz, q2);
-          loc.f = clamp(loc.f, -12.4, 12.4); loc.l = clamp(loc.l, -4.3, 4.3);
+          loc.f = clamp(loc.f, -20.6, -5.2); loc.l = clamp(loc.l, -1.8, 1.8);
           pos.x = q2.x + q2.dir.x * loc.f - q2.dir.z * loc.l;
           pos.z = q2.z + q2.dir.z * loc.f + q2.dir.x * loc.l;
           tMove += dt;
@@ -2616,7 +2577,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       }
       if (PIT_ROOM) {
         var loc2 = roomLocal(pos.x, pos.z, PIT_ROOM.p);
-        if (loc2.f > 11.0) { phase = 'climb'; phaseT = 0; }
+        if (loc2.f < -19.2) { phase = 'climb'; phaseT = 0; }
       } else {
         for (i = 0; i < PITS.length; i++) {
           var p2 = PITS[i];
