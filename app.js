@@ -944,7 +944,9 @@ function impResultFlash(d){
     if(d>0){
       var dl=el.querySelector('.imp-rc-delta');
       if(!dl){dl=document.createElement('i');dl.className='imp-rc-delta';el.appendChild(dl);}
-      dl.textContent='+'+d;
+      // Штрафы уже списаны по ходу игры, поэтому в конце показываем
+      // номинальную прибавку задания: прошлый итог + 100.
+      dl.textContent=(d>=50?'+100':'+'+d);
       dl.classList.add('show');
       setTimeout(function(){dl.classList.remove('show');},2400);
     }
