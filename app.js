@@ -735,7 +735,7 @@ function ledger(){
       list.forEach(function(k){seen[name+':'+k.id]=k.get(n);});
       return;
     }
-    var pts=0,why='';
+    var pts=0,why='',best=0;
     list.forEach(function(k){
       var key=name+':'+k.id,v=k.get(n),prev=seen[key];
       if(prev===undefined){seen[key]=v;return;}
@@ -749,10 +749,13 @@ function ledger(){
         if(typeof k.p==='function'){for(var i=prev+1;i<=v;i++)add+=k.p(i);}
         else if(k.stamp)add=k.p;
         else add=(v-prev)*k.p;
-        pts+=add;why=k.w;
+        // Неверный ответ и подсказка приходят одним событием: берём больший
+        // штраф, а не два сразу.
+        if(add>best){best=add;why=k.w;}
       }
       seen[key]=v;
     });
+    pts=best;
     if(pts>0){
       pen[name]=num(pen[name])+pts;
       lastPenalty={pts:pts,why:why||'штраф',name:name,at:Date.now()};
@@ -813,8 +816,9 @@ function penaltyOf(name){
   if(n){
     // по заданию 10 в комнату новые поля писать нельзя (правила базы), поэтому считаем
     // по накопленным счётчикам кода и протокола
-    if(name==='task10')p=Math.max(p,num(n.codeHintLevel)*P_HINT+num(n.protocolHintLevel)*P_HINT+
-      num(n.codeAttempts)*P_ERR+num(n.protocolAttempts)*P_ERR);
+    if(name==='task10')p=Math.max(p,
+      Math.max(num(n.codeHintLevel)*P_HINT,num(n.codeAttempts)*P_ERR)+
+      Math.max(num(n.protocolHintLevel)*P_HINT,num(n.protocolAttempts)*P_ERR));
   }
   return p;
 }
