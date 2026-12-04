@@ -768,7 +768,13 @@ function ledger(){
       // Первый вердикт тоже штрафуем: иначе первая же ошибка в задании
       // выглядит бесплатной, и автор видит «штрафы не считаются».
       seen['task03:verdict']=vk;
-      if(!n3.verdict.correct&&!doneTask('task03')){
+      if(n3.verdict.correct){
+        var rcur=Math.round(num(n3.verdict.round));
+        var rlast=n3.rightRound===undefined?-1:num(n3.rightRound);
+        if(rcur>rlast){
+          try{firebase.database().ref('rooms/'+r.code+'/tasks/task03').update({right:num(n3.right)+1,rightRound:rcur});}catch(e){}
+        }
+      }else if(!doneTask('task03')){
         pen['task03']=num(pen['task03'])+P_ERR;
         lastPenalty={pts:P_ERR,why:'ошибка',name:'task03',at:Date.now()};
         try{firebase.database().ref('rooms/'+r.code+'/tasks/task03/impPen').set(Math.round(pen['task03']));}catch(e){}
@@ -776,7 +782,13 @@ function ledger(){
     }
     else if(seen['task03:verdict']!==vk){
       seen['task03:verdict']=vk;
-      if(!n3.verdict.correct){
+      if(n3.verdict.correct){
+        var rcur2=Math.round(num(n3.verdict.round));
+        var rlast2=n3.rightRound===undefined?-1:num(n3.rightRound);
+        if(rcur2>rlast2){
+          try{firebase.database().ref('rooms/'+r.code+'/tasks/task03').update({right:num(n3.right)+1,rightRound:rcur2});}catch(e){}
+        }
+      }else{
         pen['task03']=num(pen['task03'])+P_ERR;
         lastPenalty={pts:P_ERR,why:'ошибка',name:'task03',at:Date.now()};
         try{firebase.database().ref('rooms/'+r.code+'/tasks/task03/impPen').set(Math.round(pen['task03']));}catch(e){}
@@ -811,13 +823,9 @@ function penaltyOf(name){
 function earnedOf(name){
   if(name==='task01')return doneTask('task01')?100:0;
   var n=node(name);if(!n)return 0;
-  // Чувства Лума: +10 только за верный ответ. Число ошибок считаем по штрафу,
-  // поэтому верный ответ даёт +10, а неверный — только −8.
-  if(name==='task03'){
-    var errs=Math.round(Math.max(num(n.impPen),num(pen['task03']))/P_ERR);
-    var rights=Math.max(0,num(n.round)-errs);
-    return Math.min(100,rights)*10;
-  }
+  // Чувства Лума: +10 за верный ответ раунда — даже если до этого судья ошибся
+  // и исправился. Число засчитанных раундов капитан пишет в поле right.
+  if(name==='task03')return Math.min(100,Math.max(0,num(n.right)))*10;
   if(doneTask(name))return 100;
   if(name==='task03'||name==='task04'||name==='task07'){
     var r=Math.max(0,Math.min(9,num(n.round)));
