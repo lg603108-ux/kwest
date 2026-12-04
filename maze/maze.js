@@ -2166,7 +2166,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       // падающие обломки: куски бетона сверху и след обвала на дороге
       var g = new THREE.Group(); g.position.set(h.x, 0, h.z); WORLD.add(g);
       for (var i = 0; i < 2; i++) {
-        var m2 = chunkMesh2(2.5 + rnd() * 0.7);
+        var m2 = chunkMesh2(3.8 + rnd() * 0.9);
         m2.userData.off = (rnd() - 0.5) * 1.6;
         m2.userData.dl = (rnd() - 0.5) * 1.2;
         m2.visible = false; g.add(m2);
@@ -2340,15 +2340,15 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       var dx = h.x - pos.x, dz = h.z - pos.z;
       var ahead = dx * h.dir.x + dz * h.dir.z;          // >0 — зона ещё впереди
       var lat = Math.abs(-dx * h.dir.z + dz * h.dir.x);
-      var near = ahead > -3 && ahead < 18;
-      if (h.done) { h.cool -= dt; if (ahead > 22) h.done = false; }
+      var near = ahead > -3 && ahead < 26;
+      if (h.done) { h.cool -= dt; if (ahead > 30) h.done = false; }
       for (var q = 0; q < h.pieces.length; q++) {
         var pc = h.pieces[q];
         if (!near || h.done) { pc.visible = false; continue; }
-        var k2 = clamp((18 - ahead) / 18, 0, 1);
+        var k2 = clamp((26 - ahead) / 26, 0, 1);
         pc.visible = true;
-        pc.position.set(pc.userData.off * (1 - k2 * 0.6), 16 * Math.pow(1 - k2, 2.2) + 0.55, pc.userData.dl);
-        pc.rotation.set(k2 * 2.6, k2 * 1.9, k2 * 1.2);
+        pc.position.set(pc.userData.off * (1 - k2 * 0.5), 9.5 * Math.pow(1 - k2, 1.1) + 0.55, pc.userData.dl);
+        pc.rotation.set(k2 * 3.1, k2 * 2.2, k2 * 1.4);
       }
       if (!h.done && ahead <= 0 && ahead > -7) {
         h.done = true; h.cool = 3;
