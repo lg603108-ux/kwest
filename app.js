@@ -941,15 +941,7 @@ function impResultFlash(d){
     var el=document.querySelector('.imp-result-card')||document.getElementById('imp-t7');
     if(!el)return;
     el.classList.remove('imp-pop');void el.offsetWidth;el.classList.add('imp-pop');
-    if(d>0){
-      var dl=el.querySelector('.imp-rc-delta');
-      if(!dl){dl=document.createElement('i');dl.className='imp-rc-delta';el.appendChild(dl);}
-      // Штрафы уже списаны по ходу игры, поэтому в конце показываем
-      // номинальную прибавку задания: прошлый итог + 100.
-      dl.textContent=(d>=50?'+100':'+'+d);
-      dl.classList.add('show');
-      setTimeout(function(){dl.classList.remove('show');},2400);
-    }
+    // На экране итога только итоговое число: прибавку отдельно не пишем.
     setTimeout(function(){el.classList.remove('imp-pop');},800);
   },180);
 }

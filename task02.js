@@ -286,8 +286,16 @@ const url=mediaSrc(name,i++);
 // Если этот же ролик уже идёт — не трогаем его: повторный currentTime=0
 // запускал видео с начала второй раз (игрок успевал перейти на sequence,
 // а из комнаты тут же приходил тот же этап).
-if(lastSrc===url&&!video.error&&!video.paused&&!video.ended)return;
-if(lastSrc===url&&!video.error){try{video.currentTime=0;}catch(e){}}
+// Обработчик окончания ставим ВСЕГДА: ранний выход без него оставлял ролик
+// без перехода — инструкция доигрывала, а задание не начиналось.
+video.onended=function(){
+if(!cap()&&stage==='intro'&&pendingSeq){pendingSeq=false;applyStage('sequence',Date.now());return;}
+if(!cap()&&stage==='sequence'){playerSeqLock=false;if(curStage==='reveal'){startMedia('reveal',0,'reveal');return;}}
+advance(stage);
+};
+const same=lastSrc===url&&!video.error;
+if(same&&!video.paused&&!video.ended)return;
+if(same){try{video.currentTime=0;}catch(e){}}
 else{lastSrc=url;video.src=url;}
 const seek=function(){
 if(seeked||offset<=0.5)return;
@@ -297,11 +305,6 @@ try{const d=video.duration||0;video.currentTime=d>0?Math.min(offset,Math.max(0,d
 video.onloadedmetadata=seek;
 video.oncanplay=seek;
 video.onerror=function(){if(i<MEDIA[name].length)tryOne();};
-video.onended=function(){
-if(!cap()&&stage==='intro'&&pendingSeq){pendingSeq=false;applyStage('sequence',Date.now());return;}
-if(!cap()&&stage==='sequence'){playerSeqLock=false;if(curStage==='reveal'){startMedia('reveal',0,'reveal');return;}}
-advance(stage);
-};
 // Звук по ролям: у капитана всюду, у игроков — только на ролике с кристаллами
 // (вступление и открытие двери у них беззвучные, чтобы не было эха).
 if(!cap())playerSeqLock=(name==='sequence');
