@@ -2222,7 +2222,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   planTunnels = function () {
     TUNNELS = []; TUNNEL_STEPS = [];
     if (TOUR.length < 40) return;
-    var fr = [0.14, 0.36, 0.58, 0.8], n, q;
+    var fr = [], n, q;   // тоннели квеста: строятся под каждым провалом (quest-under.js)
     for (n = 0; n < fr.length; n++) {
       var k = Math.round(fr[n] * (TOUR.length - 1));
       for (var d = 0; d < 16; d++) {

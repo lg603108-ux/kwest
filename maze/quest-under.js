@@ -110,7 +110,7 @@
     var floorMap = TEX.concrete ? TEX.concrete.clone() : null;
     if (floorMap) { floorMap.needsUpdate = true; floorMap.wrapS = floorMap.wrapT = THREE.RepeatWrapping; floorMap.repeat.set(2, len / 4); }
     var floor = new THREE.Mesh(new THREE.BoxGeometry(cfg.w, 0.3, len),
-      new THREE.MeshPhongMaterial({ map: floorMap, color: 0x3f484c, shininess: 90, specular: 0x5b8589 }));
+      new THREE.MeshBasicMaterial({ map: floorMap, color: 0x5d6a6f }));
     floor.position.set(0, -0.15, cz); g.add(floor);
     for (var p = 0; p < 12; p++) {
       var pud = new THREE.Mesh(new THREE.PlaneGeometry(1.2 + r() * 1.6, 1.0 + r() * 1.8),
@@ -120,23 +120,23 @@
       g.add(pud);
     }
     var wallMap = TEX.wall ? TEX.wall.clone() : null;
-    if (wallMap) { wallMap.needsUpdate = true; wallMap.wrapS = wallMap.wrapT = THREE.RepeatWrapping; wallMap.repeat.set(len / 5, 1); }
-    var wallMat = new THREE.MeshLambertMaterial({ map: wallMap, color: 0x5d686d });
+    if (wallMap) { wallMap.needsUpdate = true; wallMap.wrapS = wallMap.wrapT = THREE.RepeatWrapping; wallMap.repeat.set(len / 2.4, 1.1); }
+    var wallMat = new THREE.MeshBasicMaterial({ map: wallMap, color: 0x9aa4a8 });
     [-1, 1].forEach(function (s) {
       var w = new THREE.Mesh(new THREE.BoxGeometry(0.4, cfg.h, len), wallMat);
       w.position.set(s * (cfg.w / 2 + 0.2), cfg.h / 2, cz); g.add(w);
     });
     var ceil = new THREE.Mesh(new THREE.BoxGeometry(cfg.w + 0.8, 0.3, len - 2.9),
-      new THREE.MeshLambertMaterial({ color: 0x3a4348 }));
+      new THREE.MeshBasicMaterial({ color: 0x2b3437 }));
     ceil.position.set(0, cfg.h + 0.15, cz + 1.45); g.add(ceil);
     for (var pz = cfg.z0; pz > cfg.z1; pz -= 9) {
       [-1, 1].forEach(function (s) {
-        var pil = new THREE.Mesh(new THREE.BoxGeometry(0.22, cfg.h, 0.45), new THREE.MeshLambertMaterial({ color: 0x3d464b }));
+        var pil = new THREE.Mesh(new THREE.BoxGeometry(0.22, cfg.h, 0.45), new THREE.MeshBasicMaterial({ color: 0x4b555a }));
         pil.position.set(s * (cfg.w / 2 - 0.11), cfg.h / 2, pz); g.add(pil);
       });
     }
-    var pipeMat = new THREE.MeshLambertMaterial({ color: 0x2f373b });
-    var pipeMat2 = new THREE.MeshLambertMaterial({ color: 0x262d31 });
+    var pipeMat = new THREE.MeshBasicMaterial({ color: 0x2b3339 });
+    var pipeMat2 = new THREE.MeshBasicMaterial({ color: 0x242b30 });
     function pipeAlong(x, y, rad, mat) {
       var pm = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, 10), mat);
       pm.rotation.x = Math.PI / 2; pm.position.set(x, y, cz); g.add(pm);
@@ -156,7 +156,7 @@
     }
     for (var d = 0; d < 18; d++) {
       var bs = 0.25 + r() * 0.5;
-      var ch = new THREE.Mesh(new THREE.BoxGeometry(bs, bs * 0.7, bs), new THREE.MeshLambertMaterial({ color: 0x6a757a }));
+      var ch = new THREE.Mesh(new THREE.BoxGeometry(bs, bs * 0.7, bs), new THREE.MeshBasicMaterial({ color: 0x4f585d }));
       ch.position.set((r() < 0.5 ? -1 : 1) * (cfg.w / 2 - 0.7 - r() * 0.3), bs * 0.4, cz + (r() - 0.5) * len * 0.95);
       ch.rotation.set(r(), r() * 3, r());
       g.add(ch);
@@ -171,7 +171,7 @@
     var shZ = cfg.z1 + 1.6, shW = 2.5, topH = (cfg.top !== undefined ? cfg.top : 11.2);
     var shMap = TEX.wall ? TEX.wall.clone() : null;
     if (shMap) { shMap.needsUpdate = true; shMap.wrapS = shMap.wrapT = THREE.RepeatWrapping; shMap.repeat.set(2, 4); }
-    var shMat = new THREE.MeshLambertMaterial({ map: shMap, color: 0x5b666b });
+    var shMat = new THREE.MeshBasicMaterial({ map: shMap, color: 0x818b90 });
     [-1, 1].forEach(function (s) {
       var w1 = new THREE.Mesh(new THREE.BoxGeometry(0.3, topH, shW), shMat);
       w1.position.set(s * (shW / 2 + 0.15), topH / 2, shZ); g.add(w1);
@@ -185,7 +185,7 @@
     shLamp.position.set(-shW / 2 + 0.18, topH * 0.55, shZ); g.add(shLamp);
     var shGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0x9ff4ec, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
     shGlow.scale.set(3.4, 3.4, 1); shGlow.position.copy(shLamp.position); g.add(shGlow);
-    var ladderMat = new THREE.MeshLambertMaterial({ color: 0x8b969b });
+    var ladderMat = new THREE.MeshBasicMaterial({ color: 0x7f8a8f });
     [-0.32, 0.32].forEach(function (lx) {
       var rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, topH - 0.6, 0.06), ladderMat);
       rail.position.set(lx, (topH - 0.6) / 2 + 0.2, shZ - 1.05); g.add(rail);
