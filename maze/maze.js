@@ -2701,15 +2701,15 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         var g = new THREE.Group();
         var mat = new THREE.MeshBasicMaterial({ color: 0x3df0e2, depthTest: false, transparent: true, opacity: 0.95 });
         for (var i = 0; i < PATH.length; i++) {
-          var cell1 = new THREE.Mesh(new THREE.BoxGeometry(11, 11, 11), mat);
-          cell1.position.set(cellX(PATH[i].i), 74, cellZ(PATH[i].j));
+          var cell1 = new THREE.Mesh(new THREE.BoxGeometry(5, 0.6, 5), mat);
+          cell1.position.set(cellX(PATH[i].i), 0.55, cellZ(PATH[i].j));
           cell1.renderOrder = 40;
           g.add(cell1);
           if (i > 0) {
             var dxs = cellX(PATH[i].i) - cellX(PATH[i - 1].i);
             var dzs = cellZ(PATH[i].j) - cellZ(PATH[i - 1].j);
-            var seg = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(dxs) || 4, 4, Math.abs(dzs) || 4), mat);
-            seg.position.set(cellX(PATH[i].i) - dxs / 2, 74, cellZ(PATH[i].j) - dzs / 2);
+            var seg = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(dxs) || 3.4, 0.6, Math.abs(dzs) || 3.4), mat);
+            seg.position.set(cellX(PATH[i].i) - dxs / 2, 0.55, cellZ(PATH[i].j) - dzs / 2);
             seg.renderOrder = 40;
             g.add(seg);
           }
