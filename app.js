@@ -174,6 +174,15 @@ const css=`
 @media (prefers-reduced-motion:reduce){
   #impulse-plaque .imp-value.imp-bump,.imp-result-card.imp-pop{animation:none}
 }
+/* дельта стоит рядом с числом тем же кеглем, а не мелкой подписью снизу */
+#impulse-plaque .imp-row{display:flex;align-items:baseline;justify-content:center;gap:6px}
+#impulse-plaque .imp-delta{position:static;display:none;margin:0;padding:0;border:0;background:none;
+  font-style:normal;font-size:18px;font-weight:800;line-height:1;color:#fff}
+#impulse-plaque .imp-delta.show{display:inline-block}
+#impulse-plaque .imp-delta.plus{color:#30e5dc}
+.battle-hud #impulse-plaque .imp-delta{font-size:24px}
+@media(max-height:550px),(max-width:740px){.battle-hud #impulse-plaque .imp-delta{font-size:20px}}
+@media(max-height:560px){#impulse-plaque .imp-delta{font-size:15px}}
 `;
 const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
 })();
@@ -699,7 +708,8 @@ function node(name){var r=room();return (r&&r.tasks&&r.tasks[name])||null;}
 
 // ——— какие счётчики задания сколько стоят ———
 var WATCH={
-task02:[{id:'tries',get:function(n){return num(n.attempts);},p:P_ERR,w:'ошибка'}],
+task02:[{id:'hint',get:function(n){return num(n.hintLevel);},p:P_HINT,w:'подсказка'},
+        {id:'tries',get:function(n){return num(n.attempts);},p:P_ERR,w:'ошибка'}],
 task04:[{id:'hint',get:function(n){return sum(n.hintLevel);},p:P_HINT,w:'подсказка'},
         {id:'tries',get:function(n){return sum(n.attempts);},p:P_ERR,w:'ошибка'},
         {id:'reps',get:function(n){return num(n.replays);},p:P_REPLAY,w:'повтор'}],
@@ -791,7 +801,9 @@ function earnedOf(name){
     var t=num(n.target)||800,step=t/10;
     return Math.max(0,Math.min(9,Math.floor(num(n.charge)/step)))*10;
   }
-  return 0;
+  // Шифр, танец, код ядра и город: сотня видна с началом задания и тает от штрафов.
+  var stages=SHOW_STAGES[name]||[];
+  return stages.indexOf(String(n.stage||''))>=0?100:0;
 }
 function scoreOf(name){
   if(!node(name)&&name!=='task01')return 0;
@@ -816,7 +828,7 @@ function plaque(){
   var e=document.getElementById('impulse-plaque');
   if(!e){
     e=document.createElement('div');e.id='impulse-plaque';
-    e.innerHTML='<small class="imp-label">Импульс</small><b class="imp-value">0</b><i class="imp-delta"></i>';
+    e.innerHTML='<small class="imp-label">Импульс</small><span class="imp-row"><b class="imp-value">0</b><i class="imp-delta"></i></span>';
     document.body.appendChild(e);
   }
   return e;
@@ -856,7 +868,7 @@ function impPlus(d,val){
     dl.textContent='+'+d;
     dl.className='imp-delta show plus';
     clearTimeout(paint._t);
-    paint._t=setTimeout(function(){dl.className='imp-delta';},1600);
+    paint._t=setTimeout(function(){dl.className='imp-delta';},2200);
   }
 }
 // Прибавка в момент завершения: плашки на экране уже нет, поэтому вспыхивает
@@ -881,20 +893,18 @@ function paint(){
     if(!show)impResultFlash();
   }else if(d<0&&show){
     var why=(lastPenalty&&Date.now()-lastPenalty.at<4000)?(' '+lastPenalty.why):'';
-    dl.textContent='−'+Math.abs(d)+why;
+    dl.textContent='−'+Math.abs(d);
     dl.className='imp-delta show';
     impSound(false);
     clearTimeout(paint._t);
-    paint._t=setTimeout(function(){dl.className='imp-delta';},1600);
-  }else if(d===0&&show&&lastPenalty&&Date.now()-lastPenalty.at<1500){
-    // Задание с отложенной сотней: штраф есть, но число пока 0 —
-    // надпись всё равно показываем, иначе подсказка выглядит бесплатной.
-    dl.textContent='−'+lastPenalty.pts+' '+lastPenalty.why;
+    paint._t=setTimeout(function(){dl.className='imp-delta';},2200);
+  }else if(d===0&&show&&lastPenalty&&Date.now()-lastPenalty.at<1800){
+    dl.textContent='−'+lastPenalty.pts;
     dl.className='imp-delta show';
     impSound(false);
     lastPenalty=null;
     clearTimeout(paint._t);
-    paint._t=setTimeout(function(){dl.className='imp-delta';},1600);
+    paint._t=setTimeout(function(){dl.className='imp-delta';},2200);
   }
   // строку итога дописываем и когда плашка скрыта: экран завершения задания — не задание
   if(!show){lastTotal=t.total;lastParts=t.parts;injectResults(t);return;}
