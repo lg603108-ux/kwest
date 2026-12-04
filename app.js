@@ -764,7 +764,16 @@ function ledger(){
   var n3=node('task03');
   if(n3&&n3.verdict&&typeof n3.verdict.round==='number'){
     var vk=Math.round(num(n3.verdict.round))+':'+(n3.verdict.correct?1:0);
-    if(seen['task03:verdict']===undefined){seen['task03:verdict']=vk;}
+    if(seen['task03:verdict']===undefined){
+      // Первый вердикт тоже штрафуем: иначе первая же ошибка в задании
+      // выглядит бесплатной, и автор видит «штрафы не считаются».
+      seen['task03:verdict']=vk;
+      if(!n3.verdict.correct&&!doneTask('task03')){
+        pen['task03']=num(pen['task03'])+P_ERR;
+        lastPenalty={pts:P_ERR,why:'ошибка',name:'task03',at:Date.now()};
+        try{firebase.database().ref('rooms/'+r.code+'/tasks/task03/impPen').set(Math.round(pen['task03']));}catch(e){}
+      }
+    }
     else if(seen['task03:verdict']!==vk){
       seen['task03:verdict']=vk;
       if(!n3.verdict.correct){
@@ -917,7 +926,18 @@ function paint(){
   }
   val.textContent=t.total;
   var prev=lastTotal,d=prev===null?0:t.total-prev;
-  if(d!==0&&show){
+  // Свежий штраф показываем даже когда сумма выросла (раунд дал +10, ошибка −8).
+  var freshPen=lastPenalty&&Date.now()-lastPenalty.at<1400&&show&&prev!==null;
+  if(freshPen&&d!==0){
+    val.textContent=prev;
+    dl.textContent='−'+lastPenalty.pts;
+    dl.className='imp-delta show';
+    impSound(false);
+    paint._hold={from:prev,value:t.total,until:Date.now()+2000};
+    lastPenalty=null;
+    clearTimeout(paint._t);
+    paint._t=setTimeout(function(){dl.className='imp-delta';},2000);
+  }else if(d!==0&&show){
     var sign=d>0?'+':'−';
     val.textContent=prev;
     dl.textContent=sign+Math.abs(d);
