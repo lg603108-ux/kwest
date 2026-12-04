@@ -1,6 +1,11 @@
 /* Провал и подземный тоннель — перенос из квеста (task07.js: buildPit, buildTunnel). */
 (function () {
   'use strict';
+  var BRICK = null;
+  function brickTex() {
+    if (!BRICK) { BRICK = new THREE.TextureLoader().load('../assets/task07/tex_wall.jpg'); }
+    return BRICK;
+  }
   function makeRnd(seed) {
     var st = seed || 3131;
     return function () { st = (st * 16807) % 2147483647; return st / 2147483647; };
@@ -119,9 +124,10 @@
       pud.position.set((r() - 0.5) * cfg.w * 0.7, 0.015, cz + (r() - 0.5) * len * 0.95);
       g.add(pud);
     }
-    var wallMap = TEX.wall ? TEX.wall.clone() : null;
-    if (wallMap) { wallMap.needsUpdate = true; wallMap.wrapS = wallMap.wrapT = THREE.RepeatWrapping; wallMap.repeat.set(len / 2.4, 1.1); }
-    var wallMat = new THREE.MeshBasicMaterial({ map: wallMap, color: 0x9aa4a8 });
+    var wallMap = brickTex().clone();
+    wallMap.needsUpdate = true; wallMap.wrapS = wallMap.wrapT = THREE.RepeatWrapping;
+    wallMap.repeat.set(len / 2.1, 1.15);
+    var wallMat = new THREE.MeshBasicMaterial({ map: wallMap, color: 0xdfe6e8 });
     [-1, 1].forEach(function (s) {
       var w = new THREE.Mesh(new THREE.BoxGeometry(0.4, cfg.h, len), wallMat);
       w.position.set(s * (cfg.w / 2 + 0.2), cfg.h / 2, cz); g.add(w);
@@ -169,9 +175,10 @@
     }
     // шахта выхода с лестницей: от пола тоннеля до улицы
     var shZ = cfg.z1 + 1.6, shW = 2.5, topH = (cfg.top !== undefined ? cfg.top : 11.2);
-    var shMap = TEX.wall ? TEX.wall.clone() : null;
-    if (shMap) { shMap.needsUpdate = true; shMap.wrapS = shMap.wrapT = THREE.RepeatWrapping; shMap.repeat.set(2, 4); }
-    var shMat = new THREE.MeshBasicMaterial({ map: shMap, color: 0x818b90 });
+    var shMap = brickTex().clone();
+    shMap.needsUpdate = true; shMap.wrapS = shMap.wrapT = THREE.RepeatWrapping;
+    shMap.repeat.set(2, 5);
+    var shMat = new THREE.MeshBasicMaterial({ map: shMap, color: 0xd6dee0 });
     [-1, 1].forEach(function (s) {
       var w1 = new THREE.Mesh(new THREE.BoxGeometry(0.3, topH, shW), shMat);
       w1.position.set(s * (shW / 2 + 0.15), topH / 2, shZ); g.add(w1);
