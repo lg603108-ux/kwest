@@ -736,14 +736,8 @@
       });
       var tunLight = new THREE.PointLight(0x9ff4ec, 0.55, 18);
       var tlp = P(27.5, 0, -7.0); tunLight.position.set(tlp.x, tlp.y, tlp.z); WORLD.add(tunLight);
-      var tunLight2 = new THREE.PointLight(0xbdf9f2, 0.6, 12);
-      var tlp2 = P(9, 0, -2.0); tunLight2.position.set(tlp2.x, tlp2.y, tlp2.z); WORLD.add(tunLight2);
-      var tunLight3 = new THREE.PointLight(0xbdf9f2, 0.5, 12);
-      var tlp3 = P(44, 0, -2.0); tunLight3.position.set(tlp3.x, tlp3.y, tlp3.z); WORLD.add(tunLight3);
-      var tlTop = new THREE.PointLight(0xcfe9e6, 0.6, 14);
-      var tlt = P(7, 0, 1.0); tlTop.position.set(tlt.x, tlt.y, tlt.z); WORLD.add(tlTop);
-      var tlTop2 = new THREE.PointLight(0xcfe9e6, 0.6, 14);
-      var tlt2 = P(48, 0, 1.0); tlTop2.position.set(tlt2.x, tlt2.y, tlt2.z); WORLD.add(tlTop2);
+      var tlTop = new THREE.PointLight(0xcfe9e6, 0.6, 16);
+      var tlt = P(10, 0, 1.0); tlTop.position.set(tlt.x, tlt.y, tlt.z); WORLD.add(tlTop);
       // лампы и свечение
       for (var lp = 20; lp < 36; lp += 5) {
         var pb = P(lp, 0, -5.28);
@@ -851,7 +845,7 @@
       var bx = cellX(i) + PITCH / 2, bz = cellZ(j) + PITCH / 2;
       var h = heights[Math.floor(rnd() * heights.length)];
       var fm = blockMat((i * 3 + j) % 4, BLOCK, h);
-      var box = new THREE.Mesh(new THREE.BoxGeometry(BLOCK, h, BLOCK), [fm, fm, roofMat, roofMat, fm, fm]);
+      var box = new THREE.Mesh(new THREE.BoxGeometry(BLOCK, h, BLOCK), fm);
       box.position.set(bx, h / 2, bz); WORLD.add(box);
       addRect(bx, bz, HALF, HALF);
     }
@@ -863,7 +857,7 @@
         var hh = heights[Math.floor(rnd() * heights.length)];
         var mm = blockMat((i + j) % 4, PITCH - ROAD, hh);
         var ms = blockMat((i + j) % 4, ROAD, hh);
-        var bx2 = new THREE.Mesh(new THREE.BoxGeometry(PITCH - ROAD, hh, ROAD), [ms, ms, roofMat, roofMat, mm, mm]);
+        var bx2 = new THREE.Mesh(new THREE.BoxGeometry(PITCH - ROAD, hh, ROAD), mm);
         bx2.position.set(cx, hh / 2, cz); WORLD.add(bx2);
         addRect(cx, cz, (PITCH - ROAD) / 2, ROAD / 2);
       }
@@ -873,7 +867,7 @@
         var hh2 = heights[Math.floor(rnd() * heights.length)];
         var mL = blockMat((i * 2 + j) % 4, PITCH - ROAD, hh2);
         var mS = blockMat((i * 2 + j) % 4, ROAD, hh2);
-        var bz2 = new THREE.Mesh(new THREE.BoxGeometry(ROAD, hh2, PITCH - ROAD), [mL, mL, roofMat, roofMat, mS, mS]);
+        var bz2 = new THREE.Mesh(new THREE.BoxGeometry(ROAD, hh2, PITCH - ROAD), mL);
         bz2.position.set(cx2, hh2 / 2, cz2); WORLD.add(bz2);
         addRect(cx2, cz2, ROAD / 2, (PITCH - ROAD) / 2);
       }
@@ -1629,7 +1623,9 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
 
   // ——— сборка ———
   function start() {
+    var T0 = performance.now(); window.__t = {};
     makeMaze();
+    window.__t.plan = Math.round(performance.now() - T0);
     if (!PATH.length) { note.textContent = 'Лабиринт не связался'; return; }
     SPIDERS = SPIDER_ROOMS;
     planTunnels();
@@ -1638,12 +1634,18 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     var p1 = PATH.length > 1 ? PATH[1] : PATH[0];
     yaw = Math.atan2(-(p1.i - START.i), -(p1.j - START.j));
 
-    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(1.35, window.devicePixelRatio || 1));
+    var TOUCH = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: !TOUCH, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(TOUCH ? 1.0 : 1.35, window.devicePixelRatio || 1));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     try { renderer.outputEncoding = THREE.sRGBEncoding; } catch (e) {}
     try { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.7; } catch (e) {}
     renderer.autoClear = true;
+    canvas.addEventListener('webglcontextlost', function (e) {
+      e.preventDefault();
+      if (note) { note.textContent = 'Сцена перегружена — обновите страницу'; note.classList.remove('hide'); }
+    });
+    canvas.addEventListener('webglcontextrestored', function () { if (note) note.classList.add('hide'); });
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x1f3237);
@@ -1671,7 +1673,9 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     var fill = new THREE.DirectionalLight(0x9fc6c9, 0.32); fill.position.set(80, 40, -90); scene.add(fill);
     var fillS = new THREE.DirectionalLight(0x7f9aa3, 0.3); fillS.position.set(10, 40, -80); scene.add(fillS);
 
+    var T1 = performance.now();
     buildWorld();
+    window.__t.world = Math.round(performance.now() - T1);
     buildRain();
     loadSpiders();
     elCry.textContent = 'КРИСТАЛЛЫ 0 / ' + crystals.length;
@@ -1859,12 +1863,14 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     else { openE[Math.min(a.i, b.i)][a.j] = val; }
   }
   // маршрут-улица: самонепересекающаяся, поворот не реже чем через две клетки
+  var WALK_STEPS = 0, WALK_LIMIT = 40000;
   function buildWalk(x0, z0, target, banned) {
     var used = {}, route = [{ i: x0, j: z0 }];
     used[x0 + ',' + z0] = 1;
     for (var b = 0; b < banned.length; b++) used[banned[b].i + ',' + banned[b].j] = 1;
     function dfs(cur, prevDir, runLen) {
       if (route.length >= target) return true;
+      if (++WALK_STEPS > WALK_LIMIT) return false;
       var opts = [], d, q;
       for (d = 0; d < 4; d++) {
         var nx = cur.i + DIRS4[d][0], nz = cur.j + DIRS4[d][1];
@@ -2015,9 +2021,11 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
              failTurns: turns.filter(function (q) { return q < 3; }).length };
   }
   makeMaze = function () {
-    var best = null;
+    var best = null, tStart = Date.now();
     for (var att = 0; att < 320; att++) {
+      if (Date.now() - tStart > 1200) break;
       seed = 20261201 + att * 7919;
+      WALK_STEPS = 0;
       var c = tryArea(70);
       if (!c || !c.ok) continue;
       var score = c.failTurns * 24 + Math.abs(c.tour.length - 100) * 0.5 +
@@ -2226,7 +2234,6 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       smoke.position.set((rnd() - 0.5) * 3, 0.6 + sm * 1.3, (rnd() - 0.5) * 3);
       g.add(smoke);
     }
-    var light = new THREE.PointLight(0x6fe8e0, 1.7, 22); light.position.set(0, -2.0, 0); g.add(light);
     // обвал по бокам: мимо дыры не пройти, только прыжком
     [-1, 1].forEach(function (sd) {
       var px = sd * 9.4;
