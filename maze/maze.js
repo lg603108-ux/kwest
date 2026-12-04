@@ -1397,26 +1397,14 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   function loadSpiders() {
     if (!SPIDERS.length) { window.__spiderStatus = 'no rooms'; return; }
     window.__spiderStatus = 'loading';
-    var done = false;
+    var placedReal = false;
     setTimeout(function () {
-      if (done) return;
-      done = true;
-      if (window.__spiderStatus !== 'ok') {
-        window.__spiderStatus = 'fallback';
-        window.__spiders3d = [];
-        placeSpiders(function () { return makeFallbackSpider(); });
-      }
-    }, 3500);
-    if (note && !window.__ready) note.textContent = 'Готовим пауков…';
+      if (!placedReal && window.__spiderStatus !== 'ok') window.__spiderStatus = 'timeout';
+    }, 12000);
     var loader = new THREE.GLTFLoader();
     loader.load('../assets/mon_spider3d.glb', function (gltf) {
-      if (done && window.__spiderStatus !== 'fallback') return;
-      done = true;
+      window.__spiderStatus = 'parsed';
       try {
-        if ((window.__spiders3d || []).length) {
-          for (var wi = 0; wi < window.__spiders3d.length; wi++) { try { WORLD.remove(window.__spiders3d[wi]); } catch (e2) {} }
-          window.__spiders3d = [];
-        }
         var base = gltf.scene;
         base.traverse(function (o) {
           if (!o.isMesh) return;
@@ -1425,18 +1413,29 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
           m.metalness = 0; if ('metalnessMap' in m) m.metalnessMap = null;
           m.roughness = 1; m.color = new THREE.Color(0xb7bcbe);
           m.emissive = new THREE.Color(0x0a0e10); m.emissiveIntensity = 0.12;
-          if (m.map) { try { m.map.encoding = THREE.sRGBEncoding; } catch (e) {} }
+          if (m.map) { try { m.map.encoding = THREE.sRGBEncoding; } catch (e) {} try { m.map.anisotropy = 8; } catch (e) {} }
           m.needsUpdate = true;
         });
         base.updateMatrixWorld(true);
         var bb = new THREE.Box3().setFromObject(base), sz = new THREE.Vector3(); bb.getSize(sz);
         var k = 5.5 / Math.max(0.001, sz.y);
-        placeSpiders(function (si) {
+        for (var si = 0; si < SPIDERS.length; si++) {
+          var r = SPIDERS[si];
           var root = si === 0 ? base : base.clone(true);
           root.scale.setScalar(k);
           root.position.set(-(bb.min.x + bb.max.x) / 2 * k, -bb.min.y * k, -(bb.min.z + bb.max.z) / 2 * k);
-          return root;
-        });
+          var wrap = new THREE.Group(); wrap.add(root);
+          var sx0 = r.x !== undefined ? r.x : cellX(r.i), sz0 = r.z !== undefined ? r.z : cellZ(r.j);
+          wrap.position.set(sx0, -0.35, sz0);
+          var sd0 = r.sd || { x: 0, z: 1 };
+          wrap.rotation.y = Math.atan2(sd0.x, sd0.z);
+          wrap.userData.base = { x: sx0, z: sz0 };
+          WORLD.add(wrap); window.__spiders3d[si] = wrap;
+          var shadow = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5),
+            new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false, opacity: 0.5 }));
+          shadow.rotation.x = -Math.PI / 2; shadow.position.set(sx0, 0.16, sz0); WORLD.add(shadow);
+        }
+        placedReal = true;
         window.__spiderStatus = 'ok';
         if (note && !window.__ready) note.classList.add('hide');
       } catch (e) { window.__spiderStatus = 'err:' + e.message; }
@@ -1508,7 +1507,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     }
   }
   function applyMapCam() {
-    mapZoom = Math.max(0.45, Math.min(1.8, mapZoom));
+    mapZoom = Math.max(0.35, Math.min(2.6, mapZoom));
     mapTX = Math.max(-(CX + 60), Math.min(CX + 60, mapTX));
     mapTZ = Math.max(-(CZ + 60), Math.min(CZ + 60, mapTZ));
     mapCam.position.set(mapTX, 780 * mapZoom, mapTZ + 620 * mapZoom);
@@ -1906,7 +1905,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     canvas.addEventListener('wheel', function (e) {
       if (!isMap()) return;
       e.preventDefault();
-      mapZoom *= (1 + e.deltaY * 0.0012);
+      mapZoom *= (1 + e.deltaY * 0.0022);
       applyMapCam();
     }, { passive: false });
     canvas.addEventListener('pointerdown', function (e) {
@@ -1931,8 +1930,8 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         pinch0 = d; applyMapCam();
       } else if (last) {
         var dx = e.clientX - last.x, dy = e.clientY - last.y;
-        mapTX -= dx * 0.55 * mapZoom;
-        mapTZ -= dy * 0.55 * mapZoom;
+        mapTX -= dx * 1.4 * mapZoom;
+        mapTZ -= dy * 1.4 * mapZoom;
         applyMapCam();
       }
       last = { x: e.clientX, y: e.clientY };
@@ -2361,12 +2360,12 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     g.rotation.y = Math.atan2(h.dir.x, h.dir.z);   // локальная +z — вперёд по улице
     WORLD.add(g);
     var deepM = new THREE.MeshLambertMaterial({ color: 0x0a1012, side: THREE.DoubleSide });
-    var funnel = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.99, R * 0.44, D, 30, 1, true), deepM);
-    funnel.position.y = -D / 2; funnel.rotation.z = 0; g.add(funnel);
+    var funnel = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.99, R * 0.60, 5.2, 30, 1, true), deepM);
+    funnel.position.y = -2.6; g.add(funnel);
     var botM = TEX.concrete ? new THREE.MeshLambertMaterial({ map: TEX.concrete, color: 0x414a4e })
                             : new THREE.MeshLambertMaterial({ color: 0x414a4e });
-    var bottom = new THREE.Mesh(new THREE.CircleGeometry(R * 0.52, 26), botM);
-    bottom.rotation.x = -Math.PI / 2; bottom.position.y = -D + 0.02; g.add(bottom);
+    var bottom = new THREE.Mesh(new THREE.CircleGeometry(R * 0.62, 26), botM);
+    bottom.rotation.x = -Math.PI / 2; bottom.position.y = -5.15; g.add(bottom);
     // рваный асфальт по краю
     var asph = new THREE.MeshLambertMaterial({ color: 0x1b2225 });
     // рваная кромка асфальта: видно, что дорога обрушилась
@@ -2410,31 +2409,37 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       addRect(h.x - h.dir.z * px, h.z + h.dir.x * px, alongX ? 10.5 : 2.0, alongX ? 2.0 : 10.5);
     });
     // подвал под провалом: пол, стены, потолок, лестница у дальнего края
-    var fl = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.3, 15), botM);
+    var RL = 26;
+    var fl = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.3, RL), botM);
     fl.position.set(0, -D - 0.15, 0); g.add(fl);
     [-1, 1].forEach(function (sd) {
-      var w = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.3, 15), conc);
+      var w = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.3, RL), conc);
       w.position.set(sd * 4.8, -D + 1.65, 0); g.add(w);
     });
     var back = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.3, 0.4), conc);
-    back.position.set(0, -D + 1.65, -7.4); g.add(back);
+    back.position.set(0, -D + 1.65, -RL / 2 + 0.2); g.add(back);
     var front = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.3, 0.4), conc);
-    front.position.set(0, -D + 1.65, 7.4); g.add(front);
-    var ceil = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.3, 15), conc2);
+    front.position.set(0, -D + 1.65, RL / 2 - 0.2); g.add(front);
+    var ceil = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.3, RL), conc2);
     ceil.position.set(0, -D + 3.4, 0); g.add(ceil);
-    var lampB = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.3), new THREE.MeshBasicMaterial({ color: 0x8fe8e0 }));
-    lampB.position.set(0, -D + 3.2, 1.0); g.add(lampB);
-    var lampL = new THREE.PointLight(0x9ff4ec, 0.9, 12); lampL.position.set(0, -D + 2.7, 1.0); g.add(lampL);
+    for (var lz = -7; lz <= 7; lz += 7) {
+      var lampB = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.3), new THREE.MeshBasicMaterial({ color: 0x8fe8e0 }));
+      lampB.position.set(0, -D + 3.2, lz); g.add(lampB);
+      var lg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x8ff2ea, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.45 }));
+      lg.scale.set(5, 4, 1); lg.position.set(0, -D + 2.9, lz); g.add(lg);
+    }
+    var ladderGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x9ff4ec, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 }));
+    ladderGlow.scale.set(7, 11, 1); ladderGlow.position.set(0, -D + 2.4, 11.8); g.add(ladderGlow);
     // лестница наверх у дальнего края
     var railM = new THREE.MeshPhongMaterial({ color: 0x7d8a8f, shininess: 60 });
     [-0.42, 0.42].forEach(function (sd) {
       var rail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 9.4, 8), railM);
-      rail.position.set(sd, -D + 4.6, 6.9); g.add(rail);
+      rail.position.set(sd, -D + 4.6, 11.9); g.add(rail);
     });
     for (var st = 0; st < 14; st++) {
       var rung = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.95, 6), railM);
       rung.rotation.z = Math.PI / 2;
-      rung.position.set(0, -D + 0.5 + st * 0.62, 6.9); g.add(rung);
+      rung.position.set(0, -D + 0.5 + st * 0.62, 11.9); g.add(rung);
     }
     for (var rb2 = 0; rb2 < 5; rb2++) {
       var bs2 = 0.5 + rnd() * 0.8;
@@ -2597,8 +2602,8 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       viewY = -8.6 * kf * kf;
       if (phaseT > 1.35) {
         phase = 'run'; phaseT = 0; PIT_ROOM = { p: PIT_FALL.p };
-        pos.x = PIT_FALL.p.x - PIT_FALL.p.dir.x * 4.0;
-        pos.z = PIT_FALL.p.z - PIT_FALL.p.dir.z * 4.0;
+        pos.x = PIT_FALL.p.x - PIT_FALL.p.dir.x * 11.0;
+        pos.z = PIT_FALL.p.z - PIT_FALL.p.dir.z * 11.0;
         viewY = -8.6;
         yaw = Math.atan2(-PIT_FALL.p.dir.x, -PIT_FALL.p.dir.z);
         PIT_FALL = null;
@@ -2618,7 +2623,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         var nx = pos.x + fx * sp * dt * mv, nz = pos.z + fz * sp * dt * mv;
         if (PIT_ROOM) {
           var q2 = PIT_ROOM.p, loc = roomLocal(nx, nz, q2);
-          loc.f = clamp(loc.f, -6.6, 6.6); loc.l = clamp(loc.l, -4.3, 4.3);
+          loc.f = clamp(loc.f, -12.4, 12.4); loc.l = clamp(loc.l, -4.3, 4.3);
           pos.x = q2.x + q2.dir.x * loc.f - q2.dir.z * loc.l;
           pos.z = q2.z + q2.dir.z * loc.f + q2.dir.x * loc.l;
           tMove += dt;
@@ -2635,7 +2640,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       }
       if (PIT_ROOM) {
         var loc2 = roomLocal(pos.x, pos.z, PIT_ROOM.p);
-        if (loc2.f > 5.6) { phase = 'climb'; phaseT = 0; }
+        if (loc2.f > 11.0) { phase = 'climb'; phaseT = 0; }
       } else {
         for (i = 0; i < PITS.length; i++) {
           var p2 = PITS[i];
