@@ -1469,7 +1469,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       var sp = mv > 0 ? SPEED : BACK;
       var nx = pos.x + fx * sp * dt * mv, nz = pos.z + fz * sp * dt * mv;
       if (tz) {
-        var sN = clamp(tS(tz.t, nx, nz), 5.6, 49.4), acN = clamp(tAC(tz.t, nx, nz), -2.1, 2.1);
+        var sN = clamp(tS(tz.t, nx, nz), 2.6, 52.4), acN = clamp(tAC(tz.t, nx, nz), -2.1, 2.1);
         pos.x = tz.t.horiz ? tz.t.s0 + sN : tz.t.cside + acN;
         pos.z = tz.t.horiz ? tz.t.cside + acN : tz.t.s0 + sN;
         tMove += dt;
@@ -1954,10 +1954,6 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         stack.push(cur); cur = nx2; vis[cur.i + ',' + cur.j] = 1;
       } else if (stack.length) { cur = stack.pop(); } else break;
     }
-    for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) {
-      if (i < N - 1 && !openE[i][j] && rnd() < 0.05) openE[i][j] = true;
-      if (j < N - 1 && !openN[i][j + 1] && rnd() < 0.05) openN[i][j + 1] = true;
-    }
   }
   function opens(a, b) {
     if (a.i === b.i) return !!openN[a.i][Math.max(a.j, b.j)];
@@ -1988,10 +1984,38 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     dfsCity();
     openN[LAB.i][LAB.j] = false;
     openN[LAB.i][LAB.j + 1] = true;
-    var walk = buildWalk(LAB.i, LAB.j + 1, target, [LAB]);
-    if (!walk) return { why: 'walk' };
-    var route = walk.slice().reverse().concat([{ i: LAB.i, j: LAB.j }]);
-    for (i = 1; i < route.length; i++) setEdge(route[i - 1], route[i], true);
+    // один обход от лаборатории: расстояния и родители
+    var dist = {}, prev = {}, qq = [{ i: LAB.i, j: LAB.j }];
+    dist[LAB.i + ',' + LAB.j] = 0;
+    while (qq.length) {
+      var cq = qq.shift(), aq = [], dq;
+      for (dq = 0; dq < 4; dq++) {
+        var nq = { i: cq.i + DIRS4[dq][0], j: cq.j + DIRS4[dq][1] };
+        if (nq.i < 0 || nq.j < 0 || nq.i >= N || nq.j >= N) continue;
+        if (!opens(cq, nq)) continue;
+        if (dist[nq.i + ',' + nq.j] !== undefined) continue;
+        dist[nq.i + ',' + nq.j] = dist[cq.i + ',' + cq.j] + 1;
+        prev[nq.i + ',' + nq.j] = cq;
+        qq.push(nq);
+      }
+    }
+    var bestS = null;
+    for (i = 0; i < N; i++) for (k = 0; k < N; k++) {
+      if (i === LAB.i && k === LAB.j) continue;
+      if (deg(i, k) < 2) continue;
+      var dd0 = dist[i + ',' + k];
+      if (dd0 === undefined) continue;
+      var dd = Math.abs(dd0 + 1 - target);
+      if (!bestS || dd < bestS.dd) bestS = { dd: dd, i: i, j: k, len: dd0 + 1 };
+    }
+    if (!bestS || bestS.len < 88) return { why: 'short' + (bestS ? bestS.len : 0) };
+    var route = [{ i: bestS.i, j: bestS.j }], at2 = { i: bestS.i, j: bestS.j };
+    while (at2 && !(at2.i === LAB.i && at2.j === LAB.j)) {
+      at2 = prev[at2.i + ',' + at2.j];
+      if (!at2) break;
+      route.push({ i: at2.i, j: at2.j });
+    }
+    if (route.length < 88) return { why: 'route' + route.length };
     var onRoute = {};
     for (i = 0; i < route.length; i++) onRoute[route[i].i + ',' + route[i].j] = i;
 
@@ -2068,14 +2092,15 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   makeMaze = function () {
     var best = null, tStart = Date.now();
     for (var att = 0; att < 320; att++) {
-      if (Date.now() - tStart > 1200) break;
-      seed = 20261201 + att * 7919;
+      if (Date.now() - tStart > 4000) break;
+      var attSeed = 20261201 + att * 7919;
+      seed = attSeed;
       WALK_STEPS = 0;
-      var c = tryArea(75);
+      var c = tryArea(100);
       if (!c || !c.ok) { window.__why = window.__why || {}; var w = (c && c.why) || 'null'; window.__why[w] = (window.__why[w] || 0) + 1; continue; }
       var score = c.failTurns * 24 + Math.abs(c.tour.length - 100) * 0.5 +
         Math.abs(c.spiders.length - SEC_COUNT) * 2 + Math.abs(c.empties.length - SEC_COUNT) * 2;
-      if (!best || score < best.score) best = { score: score, att: att, seed: seed, c: c };
+      if (!best || score < best.score) best = { score: score, att: att, seed: attSeed, c: c };
       if (score <= 1) break;
     }
     if (!best) { mazeClear(); return; }
@@ -2083,7 +2108,8 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     var c2 = best.c;
     // повторяем ту же последовательность rnd(), чтобы стены совпали с расчётом
     mazeClear();
-    var again = tryArea(75);
+    var again = tryArea(100);
+    window.__againInfo = { ok: !!(again && again.ok), why: again && again.why, len: again && again.route ? again.route.length : 0 };
     if (!again || !again.ok) again = c2;
     START = again.route[0]; PATH = again.route;
     rooms = again.rooms; SPIDER_ROOMS = again.spiders;
@@ -2231,7 +2257,12 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         m2.userData.dl = (rnd() - 0.5) * 1.2;
         m2.visible = false; g.add(m2);
       }
-      h.mesh = g; h.pieces = g.children;
+      h.mesh = g; h.pieces = g.children; h.shards = [];
+      for (var si3 = 0; si3 < 9; si3++) {
+        var bs3 = 0.18 + rnd() * 0.34;
+        var sh3 = new THREE.Mesh(new THREE.BoxGeometry(bs3, bs3 * 0.8, bs3), conc2);
+        sh3.visible = false; WORLD.add(sh3); h.shards.push(sh3);
+      }
       var dust = new THREE.Mesh(new THREE.PlaneGeometry(10, 10),
         new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, opacity: 0.4, depthWrite: false }));
       dust.rotation.x = -Math.PI / 2; dust.position.set(h.x, 0.07, h.z); WORLD.add(dust);
@@ -2392,26 +2423,60 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   }
 
   // ——— обломки: падают по подходу бегуна, как в квесте ———
+  function shatterAt(h) {
+    h.shards = h.shards || [];
+    for (var i = 0; i < h.shards.length; i++) {
+      var sh = h.shards[i];
+      sh.visible = true;
+      sh.userData.vx = (rnd() - 0.5) * 9;
+      sh.userData.vz = (rnd() - 0.5) * 9;
+      sh.userData.vy = 2 + rnd() * 5;
+      sh.position.set(h.x + (rnd() - 0.5) * 2.4, 0.6 + rnd() * 0.4, h.z + (rnd() - 0.5) * 2.4);
+      sh.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+    }
+  }
   function updateDebris(dt) {
     for (var i = 0; i < HAZARDS.length; i++) {
       var h = HAZARDS[i];
       if (h.type !== 'fall' || !h.pieces) continue;
       var dx = h.x - pos.x, dz = h.z - pos.z;
-      var ahead = dx * h.dir.x + dz * h.dir.z;          // >0 — зона ещё впереди
-      var lat = Math.abs(-dx * h.dir.z + dz * h.dir.x);
-      var near = ahead > -3 && ahead < 26;
-      if (h.done) { h.cool -= dt; if (ahead > 30) h.done = false; }
-      for (var q = 0; q < h.pieces.length; q++) {
-        var pc = h.pieces[q];
-        if (!near || h.done) { pc.visible = false; continue; }
-        var k2 = clamp((26 - ahead) / 26, 0, 1);
-        pc.visible = true;
-        pc.position.set(pc.userData.off * (1 - k2 * 0.5), 9.5 * Math.pow(1 - k2, 1.1) + 0.55, pc.userData.dl);
-        pc.rotation.set(k2 * 3.1, k2 * 2.2, k2 * 1.4);
+      var dist = Math.sqrt(dx * dx + dz * dz);
+      if (h.state === undefined) h.state = 'idle';
+      if (h.state === 'idle') {
+        if (dist < 27) { h.state = 'fall'; h.t = 0; }
+        else { for (var q0 = 0; q0 < h.pieces.length; q0++) h.pieces[q0].visible = false; }
       }
-      if (!h.done && ahead <= 0 && ahead > -7) {
-        h.done = true; h.cool = 3;
-        if (lat < 2.4) damage(15);
+      if (h.state === 'fall') {
+        h.t += dt;
+        var k = Math.min(1, h.t / 0.9);
+        for (var q = 0; q < h.pieces.length; q++) {
+          var pc = h.pieces[q];
+          pc.visible = true;
+          pc.position.set(pc.userData.off * (1 - k * 0.3), 9.5 * (1 - k) * (1 - k) + 0.55, pc.userData.dl);
+          pc.rotation.set(k * 3.1, k * 2.2, k * 1.4);
+        }
+        if (k >= 1) {
+          h.state = 'impact'; h.t = 0;
+          shatterAt(h);
+          if (dist < 3.2) damage(15);
+        }
+      } else if (h.state === 'impact') {
+        h.t += dt;
+        for (var q2 = 0; q2 < h.pieces.length; q2++) h.pieces[q2].visible = false;
+        for (var si = 0; si < (h.shards || []).length; si++) {
+          var sh2 = h.shards[si];
+          if (!sh2.visible) continue;
+          sh2.userData.vy -= 18 * dt;
+          sh2.position.x += sh2.userData.vx * dt;
+          sh2.position.z += sh2.userData.vz * dt;
+          sh2.position.y += sh2.userData.vy * dt;
+          if (sh2.position.y < 0.12) { sh2.position.y = 0.12; sh2.userData.vy = 0; sh2.userData.vx *= 0.6; sh2.userData.vz *= 0.6; }
+          sh2.rotation.x += dt * 4; sh2.rotation.z += dt * 3;
+        }
+        if (h.t > 1.6) {
+          h.state = 'idle'; h.t = 0;
+          for (var si2 = 0; si2 < (h.shards || []).length; si2++) h.shards[si2].visible = false;
+        }
       }
     }
   }
@@ -2476,7 +2541,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
           pos.z = q2.z + q2.dir.z * loc.f + q2.dir.x * loc.l;
           tMove += dt;
         } else if (tz) {
-          var sN = clamp(tS(tz.t, nx, nz), 5.6, 49.4), acN = clamp(tAC(tz.t, nx, nz), -2.1, 2.1);
+          var sN = clamp(tS(tz.t, nx, nz), 2.6, 52.4), acN = clamp(tAC(tz.t, nx, nz), -2.1, 2.1);
           pos.x = tz.t.horiz ? tz.t.s0 + sN : tz.t.cside + acN;
           pos.z = tz.t.horiz ? tz.t.cside + acN : tz.t.s0 + sN;
           tMove += dt;
@@ -2494,13 +2559,13 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
           var p2 = PITS[i];
           if (p2.cool > 0) { p2.cool -= dt; continue; }
           var loc3 = roomLocal(pos.x, pos.z, p2);
-          if (Math.abs(loc3.f) < 6.2 && Math.abs(loc3.l) < 6.2) {
-            if (jumpT > 0.04) {
-              pos.x = p2.x + p2.dir.x * 12; pos.z = p2.z + p2.dir.z * 12;
-              p2.cool = 2.0; jumpT = Math.max(jumpT, 0.4);
-            } else { startPitFall(p2); }
+          var ahead3 = -loc3.f;
+          if (ahead3 > -1 && ahead3 < 16 && Math.abs(loc3.l) < 9 && jumpT > 0.04) {
+            pos.x = p2.x + p2.dir.x * 12; pos.z = p2.z + p2.dir.z * 12;
+            p2.cool = 1.6; jumpT = Math.max(jumpT, 0.4);
             break;
           }
+          if (Math.abs(loc3.f) < 6.2 && Math.abs(loc3.l) < 6.2) { startPitFall(p2); break; }
         }
       }
     }
@@ -2631,6 +2696,44 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     },
     hull: function () { return { hull: integrity, sect: SECT_NO, prog: PROG_I, win: WIN, phase: phase, crystals: collected, total: crystals.length, cap: CAP_NAME, door: doorOpen }; },
     route: function () { return PATH.map(function (p) { return [p.i, p.j]; }); },
+    pathLine: function (on) {
+      if (!window.__pline) {
+        var g = new THREE.Group();
+        var mat = new THREE.MeshBasicMaterial({ color: 0x3df0e2, depthTest: false, transparent: true, opacity: 0.95 });
+        for (var i = 0; i < PATH.length; i++) {
+          var cell1 = new THREE.Mesh(new THREE.BoxGeometry(11, 11, 11), mat);
+          cell1.position.set(cellX(PATH[i].i), 74, cellZ(PATH[i].j));
+          cell1.renderOrder = 40;
+          g.add(cell1);
+          if (i > 0) {
+            var dxs = cellX(PATH[i].i) - cellX(PATH[i - 1].i);
+            var dzs = cellZ(PATH[i].j) - cellZ(PATH[i - 1].j);
+            var seg = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(dxs) || 4, 4, Math.abs(dzs) || 4), mat);
+            seg.position.set(cellX(PATH[i].i) - dxs / 2, 74, cellZ(PATH[i].j) - dzs / 2);
+            seg.renderOrder = 40;
+            g.add(seg);
+          }
+        }
+        window.__pline = g;
+      }
+      window.__pline.visible = on !== false;
+      if (!window.__pline.parent) MARKERS.add(window.__pline);
+      return PATH.length;
+    },
+    open: function (i, j, di, dj) {
+      if (di === 1) return !!openE[i][j];
+      if (dj === 1) return !!openN[i][j + 1];
+      return null;
+    },
+    again: function () { return window.__againInfo || null; },
+    rects: function (x, z) {
+      var out = [];
+      for (var i = 0; i < rects.length; i++) {
+        var r = rects[i];
+        if (Math.abs(x - r.x) < r.hx + 0.5 && Math.abs(z - r.z) < r.hz + 0.5) out.push(r);
+      }
+      return out;
+    },
     sroom: function (k) {
       var r = SPIDER_ROOMS[k]; if (!r) return null;
       var od = openDirOf(r.i, r.j);
