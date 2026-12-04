@@ -2018,7 +2018,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     var best = null;
     for (var att = 0; att < 320; att++) {
       seed = 20261201 + att * 7919;
-      var c = tryArea(58);
+      var c = tryArea(70);
       if (!c || !c.ok) continue;
       var score = c.failTurns * 24 + Math.abs(c.tour.length - 100) * 0.5 +
         Math.abs(c.spiders.length - SEC_COUNT) * 2 + Math.abs(c.empties.length - SEC_COUNT) * 2;
@@ -2030,7 +2030,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     var c2 = best.c;
     // повторяем ту же последовательность rnd(), чтобы стены совпали с расчётом
     mazeClear();
-    var again = tryArea(58);
+    var again = tryArea(70);
     if (!again || !again.ok) again = c2;
     START = again.route[0]; PATH = again.route;
     rooms = again.rooms; SPIDER_ROOMS = again.spiders;
