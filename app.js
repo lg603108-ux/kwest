@@ -174,6 +174,13 @@ const css=`
 @media (prefers-reduced-motion:reduce){
   #impulse-plaque .imp-value.imp-bump,.imp-result-card.imp-pop{animation:none}
 }
+/* прибавка числом на строке итога задания */
+.imp-result-card .imp-rc-delta{display:none;font-style:normal;font-size:26px;font-weight:800;
+  line-height:1;color:#30e5dc;margin-left:2px}
+.imp-result-card .imp-rc-delta.show{display:inline-block;animation:impDeltaIn .5s ease-out}
+@keyframes impDeltaIn{0%{transform:translateY(6px);opacity:0}100%{transform:translateY(0);opacity:1}}
+@media(max-height:560px){.imp-result-card .imp-rc-delta{font-size:21px}}
+@media (prefers-reduced-motion:reduce){.imp-result-card .imp-rc-delta.show{animation:none}}
 /* дельта стоит рядом с числом тем же кеглем, а не мелкой подписью снизу */
 #impulse-plaque .imp-row{display:flex;align-items:baseline;justify-content:center;gap:6px}
 #impulse-plaque .imp-delta{position:static;display:none;margin:0;padding:0;border:0;background:none;
@@ -719,7 +726,8 @@ task06:[{id:'hint',get:function(n){return num(n.hintOrder)+num(n.hintWord);},p:P
 task07:[{id:'fails',get:function(n){return num((n.result||{}).failed);},p:P_ERR,w:'ошибка'}],
 task08:[{id:'hint',get:function(n){return num(n.hintLevel);},p:P_HINT,w:'подсказка'},
         {id:'tries',get:function(n){return num(n.attempts);},p:P_ERR,w:'ошибка'},
-        {id:'reps',get:function(n){return num(n.replayClearedAt);},p:P_REPLAY,w:'повтор',stamp:true}]
+        {id:'reps',get:function(n){return num(n.replayClearedAt);},p:P_REPLAY,w:'повтор',stamp:true},
+        {id:'replay',get:function(n){return num(n.replayId);},p:P_REPLAY,w:'повтор',stamp:true}]
 };
 
 var seen={},pen={},seeded={},lastPenalty=null,lastTotal=null,lastParts=null;
@@ -843,7 +851,11 @@ function earnedOf(name){
     var t=num(n.target)||800,step=t/10;
     return Math.max(0,Math.min(9,Math.floor(num(n.charge)/step)))*10;
   }
-  // Шифр, танец, код ядра и город: сотня только по завершении, авансом не даём.
+  // Финальный экран шифра и города — это уже пройденное задание:
+  // код принят / город восстановлен. Сотня должна быть видна здесь же.
+  if(name==='task02'&&String(n.stage||'')==='reveal')return 100;
+  if(name==='task10'&&String(n.stage||'')==='city')return 100;
+  // Остальные (танец, код ядра) — сотня в момент завершения.
   return 0;
 }
 function scoreOf(name){
@@ -864,6 +876,13 @@ function totals(){
   out.total=Math.max(0,out.total);
   return out;
 }
+try{window.__impAddPen=function(name,pts){
+  if(!imCap())return;
+  var r=room();if(!r||!r.code)return;
+  pen[name]=num(pen[name])+num(pts);
+  lastPenalty={pts:num(pts),why:'ошибка',name:name,at:Date.now()};
+  try{firebase.database().ref('rooms/'+r.code+'/tasks/'+name+'/impPen').set(Math.round(pen[name]));}catch(e){}
+};}catch(e){}
 try{window.__impulseTotal=function(){try{return totals().total;}catch(e){return 0;}};
 window.__impulseTotals=function(){try{return totals();}catch(e){return null;}};}catch(e){}
 
@@ -917,11 +936,18 @@ function impPlus(d,val){
 }
 // Прибавка в момент завершения: плашки на экране уже нет, поэтому вспыхивает
 // та же строка «ИМПУЛЬС КОМАНДЫ — N», которая там стоит.
-function impResultFlash(){
+function impResultFlash(d){
   setTimeout(function(){
     var el=document.querySelector('.imp-result-card')||document.getElementById('imp-t7');
     if(!el)return;
     el.classList.remove('imp-pop');void el.offsetWidth;el.classList.add('imp-pop');
+    if(d>0){
+      var dl=el.querySelector('.imp-rc-delta');
+      if(!dl){dl=document.createElement('i');dl.className='imp-rc-delta';el.appendChild(dl);}
+      dl.textContent='+'+d;
+      dl.classList.add('show');
+      setTimeout(function(){dl.classList.remove('show');},2400);
+    }
     setTimeout(function(){el.classList.remove('imp-pop');},800);
   },180);
 }
@@ -978,7 +1004,7 @@ function paint(){
     paint._t=setTimeout(function(){dl.className='imp-delta';},2000);
   }else if(!show&&d>0){
     impSound(true);
-    impResultFlash();
+    impResultFlash(d);
   }
   // строку итога дописываем и когда плашка скрыта: экран завершения задания — не задание
   if(!show){lastTotal=t.total;lastParts=t.parts;injectResults(t);return;}

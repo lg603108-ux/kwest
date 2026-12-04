@@ -9,7 +9,7 @@ const HINT=['','Ищите цифры в порядке: пробирка, бе�
 const BUILD='0353a';
 const SRC_INTRO='assets/v08_intro.mp4?v=0344a';   // 16 МБ
 const SRC_VIEW='assets/lab_cctv.mp4?v=0452a';     // 4,1 МБ, 720p
-let active=false,root=null,video=null,els={},roomState=null,task=null,roomOff=null;
+let quizPen=false;let active=false,root=null,video=null,els={},roomState=null,task=null,roomOff=null;
 let tickTimer=null,startTimer=null,mediaKey='',mediaRetries=0,pbKey='',resKey='',stageKey='';
 let tOff=0,offRef=null,endedLocal=false;
 // Слоты кода: можно менять любую цифру в любой момент, пока открыт экран ввода.
@@ -97,6 +97,8 @@ els.cont.addEventListener('click',continueTo9);
 function answerProtocol(ok){
 if(!cap())return;
 if(!ok){
+  // Неверный ответ «Да» — штраф к импульсу, один раз за вопрос.
+  if(!quizPen){quizPen=true;try{if(window.__impAddPen)window.__impAddPen('task08',8);}catch(e){}}
   playSfx('sfx_ui_error.mp3',.5);
   if(els.quizYes)els.quizYes.classList.add('t8-wrong');
   var note=root.querySelector('#t8-quiznote');
@@ -130,7 +132,7 @@ try{offRef=db().ref('.info/serverTimeOffset');offRef.on('value',function(s){tOff
 roomOff=NET.onRoom(onRoom);
 tickTimer=setInterval(tick,500);
 }
-function unmount(){
+function unmount(){quizPen=false;
 active=false;stopMedia();stopMusic();closeReplay();
 if(startTimer){clearTimeout(startTimer);startTimer=null;}
 if(offRef){try{offRef.off();}catch(e){}offRef=null;}
