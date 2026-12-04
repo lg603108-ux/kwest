@@ -759,6 +759,21 @@ function ledger(){
       try{firebase.database().ref('rooms/'+r.code+'/tasks/'+name+'/impPen').set(Math.round(pen[name]));}catch(e){}
     }
   });
+  // Чувства Лума: вердикт перезаписывается каждый раунд, истории в комнате нет.
+  // Поэтому ошибку ловим по смене пары «раунд|верно/неверно».
+  var n3=node('task03');
+  if(n3&&n3.verdict&&typeof n3.verdict.round==='number'){
+    var vk=Math.round(num(n3.verdict.round))+':'+(n3.verdict.correct?1:0);
+    if(seen['task03:verdict']===undefined){seen['task03:verdict']=vk;}
+    else if(seen['task03:verdict']!==vk){
+      seen['task03:verdict']=vk;
+      if(!n3.verdict.correct){
+        pen['task03']=num(pen['task03'])+P_ERR;
+        lastPenalty={pts:P_ERR,why:'ошибка',name:'task03',at:Date.now()};
+        try{firebase.database().ref('rooms/'+r.code+'/tasks/task03/impPen').set(Math.round(pen['task03']));}catch(e){}
+      }
+    }
+  }
 }
 
 function doneTask(name){

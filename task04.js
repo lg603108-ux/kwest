@@ -74,9 +74,10 @@ root=document.createElement('div');root.id='t4';root.innerHTML=
 container.appendChild(root);video=root.querySelector('.t4-video');
 // Инструкция Вольта грузится в сам плеер заранее: iPhone не скачивает видео «впрок»,
 // и скрытый предзагрузочный элемент только занимал единственное видео-место Safari.
-try{video.preload='auto';video.src='assets/v04_intro.mp4?v=0512a';video.load();}catch(e){}
-// Следующий клип прогреваем отдельным элементом — он короткий и успевает.
-warm('assets/'+ROUNDS[0].file);
+try{video.preload='auto';video.src='assets/v04_intro.mp4?v=0512a';video.load();
+// Как в шифре: ролик ставится и идёт сразу, беззвучно, чтобы к этапу инструкции
+// он уже был загружен. Капитану звук включится на самом этапе.
+video.muted=true;video.play().catch(function(){});}catch(e){}
 els={wait:root.querySelector('.t4-wait'),hud:root.querySelector('#t4-hud'),hudRound:root.querySelector('#t4-hud-round'),hudEnergy:root.querySelector('#t4-hud-energy'),start:root.querySelector('#t4-start'),waitnote:root.querySelector('#t4-waitnote'),panel:root.querySelector('#t4-panel'),fa:root.querySelector('#t4-fa'),fb:root.querySelector('#t4-fb'),oka:root.querySelector('#t4-oka'),okb:root.querySelector('#t4-okb'),check:root.querySelector('#t4-check'),replay:root.querySelector('#t4-replay'),kb:root.querySelector('#t4-kb'),time:root.querySelector('#t4-time'),hintA:root.querySelector('#t4-hinta'),hintB:root.querySelector('#t4-hintb'),req:root.querySelector('#t4-req'),watch:root.querySelector('#t4-watch'),watchTyped:root.querySelector('#t4-watch-typed'),watchHint:root.querySelector('#t4-watch-hint'),reqbtn:root.querySelector('#t4-reqbtn'),result:root.querySelector('#t4-result'),resRound:root.querySelector('#t4-res-round'),resNames:root.querySelector('#t4-res-names'),resGain:root.querySelector('#t4-res-gain'),resNote:root.querySelector('#t4-res-note'),done:root.querySelector('.t4-done'),doneEnergy:root.querySelector('#t4-done-energy'),next:root.querySelector('#t4-next'),status:root.querySelector('#t4-status'),media:root.querySelector('#t4-media'),kbwin:root.querySelector('#t4-kbwin'),kbLabel:root.querySelector('#t4-kbwin-label'),kbInput:root.querySelector('#t4-kbwin-input'),kbHint:root.querySelector('#t4-kbwin-hint'),kbOk:root.querySelector('#t4-kbwin-ok'),kbCancel:root.querySelector('#t4-kbwin-cancel')};
 els.start.addEventListener('click',startIntro);
 // Переход к заданию 5 — внутри самого задания: кнопка уже отрисована вместе с экраном
@@ -287,7 +288,19 @@ sfxCfKey=cfKey;sfxAtKey=atKey;
 const key=stage+':'+(task.round||0)+':'+(task.startsAt||0)+':'+(task.replays||0)+':'+(task.clipViewed?1:0);
 if(key!==stageKey){
 stageKey=key;mediaKey='';
-if(stage==='intro')scheduleMedia('assets/v04_intro.mp4?v=0512a',task.startsAt||0,key,{intro:true});
+if(stage==='intro'){
+  const introSrc='assets/v04_intro.mp4';
+  const curIntro=video?(video.getAttribute('src')||'').split('?')[0]:'';
+  if(video&&curIntro===introSrc&&!video.paused&&!video.ended&&!video.error){
+    // Ролик уже идёт с экрана ожидания (порядок шифра): не перезапускаем и не трогаем src.
+    mediaKey=key;
+    try{video.muted=!cap();}catch(e){}
+    if(cap())video.onended=function(){if(!active||!cap()||!task)return;if((task.stage||'')==='intro')beginRound(0);};
+    status('');
+    // Клип первой химеры греем только теперь, когда вступление уже не качается.
+    try{warm('assets/'+ROUNDS[0].file);}catch(e){}
+  }else scheduleMedia('assets/v04_intro.mp4?v=0512a',task.startsAt||0,key,{intro:true});
+}
 else if(stage==='clip')scheduleMedia('assets/'+round().file,task.startsAt||0,key,{intro:false});
 else stopMedia();
 }

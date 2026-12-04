@@ -283,6 +283,10 @@ if(i>=MEDIA[name].length){advance(stage);return;}
 const url=mediaSrc(name,i++);
 // Тот же адрес уже стоит в элементе — не переустанавливаем: повторная установка
 // обрывает загрузку и начинает качать файл заново.
+// Если этот же ролик уже идёт — не трогаем его: повторный currentTime=0
+// запускал видео с начала второй раз (игрок успевал перейти на sequence,
+// а из комнаты тут же приходил тот же этап).
+if(lastSrc===url&&!video.error&&!video.paused&&!video.ended)return;
 if(lastSrc===url&&!video.error){try{video.currentTime=0;}catch(e){}}
 else{lastSrc=url;video.src=url;}
 const seek=function(){
