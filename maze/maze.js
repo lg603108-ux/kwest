@@ -773,7 +773,7 @@
         var cp2 = P(cs, 0, -8.5);
         var ped = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, 0.5, 6), new THREE.MeshLambertMaterial({ color: 0x161d20 }));
         ped.position.set(cp2.x, -8.25, cp2.z); WORLD.add(ped);
-        var cg = crystalUnit(cp2.x, -7.3, cp2.z, 0.85, true);
+        var cg = crystalUnit(cp2.x, -7.3, cp2.z, 0.85, false);
         crystals.push({ x: cp2.x, z: cp2.z, mesh: cg, got: false, tunnel: ti });
       });
     }
@@ -840,8 +840,11 @@
       WORLD.add(sw);
     }
 
-    // кварталы
+    // кварталы (кроме тех, где двор)
+    var YARD_AT = {};
+    YARDS.forEach(function (y3) { YARD_AT[y3.bi + ',' + y3.bj] = y3; });
     for (i = 0; i < N - 1; i++) for (j = 0; j < N - 1; j++) {
+      if (YARD_AT[i + ',' + j]) continue;
       var bx = cellX(i) + PITCH / 2, bz = cellZ(j) + PITCH / 2;
       var h = heights[Math.floor(rnd() * heights.length)];
       var fm = blockMat((i * 3 + j) % 4, BLOCK, h);
@@ -1039,34 +1042,68 @@
       var head2 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.24), warmM);
       head2.position.set(yardLampX, 5.55, yardLampZ); WORLD.add(head2);
     }
-    for (var k = 0; k < rooms.length; k++) {
-      var r = rooms[k], x = cellX(r.i), z = cellZ(r.j);
-      var od = openDirOf(r.i, r.j);
-      buildCourt(x, z, od);
+    // двор в квартале: стены, ворота с аркой, плиты, постамент
+    var yardWallM = null;
+    function buildYard(y4) {
+      var S = BLOCK, half = S / 2, x = y4.x, z = y4.z, sd = y4.sd;
+      var px2 = -sd.z, pz2 = sd.x, alongX = sd.x !== 0;
+      if (!yardWallM) yardWallM = blockMat(1, S, 14);
+      function box(wAlong, wAcross, h, cx, cz, mat) {
+        var g2 = new THREE.Mesh(new THREE.BoxGeometry(alongX ? wAlong : wAcross, h, alongX ? wAcross : wAlong), mat);
+        g2.position.set(cx, h / 2, cz); WORLD.add(g2); return g2;
+      }
+      // пол двора — мокрые плиты
+      var stx = stoneTex(); stx.repeat.set(5, 5);
+      var fl = new THREE.Mesh(new THREE.PlaneGeometry(S - 1.6, S - 1.6),
+        new THREE.MeshPhongMaterial({ map: stx, color: 0x3e4a4e, shininess: 34, specular: 0x4a666a }));
+      fl.rotation.x = -Math.PI / 2; fl.position.set(x, 0.14, z); WORLD.add(fl);
+      var t = 1.4, L = S - 0.4;
+      // задняя стена
+      var back = box(t, L, 14, x - sd.x * (half - t / 2), z - sd.z * (half - t / 2), yardWallM);
+      addRect(back.position.x, back.position.z, (alongX ? t : L) / 2, (alongX ? L : t) / 2);
+      // боковые стены
+      [-1, 1].forEach(function (s2) {
+        var sw = box(L, t, 14, x + px2 * s2 * (half - t / 2), z + pz2 * s2 * (half - t / 2), yardWallM);
+        addRect(sw.position.x, sw.position.z, (alongX ? L : t) / 2, (alongX ? t : L) / 2);
+      });
+      // передняя стена с воротами: два участка и проём посередине
+      var gate = 6.4, seg = (L - gate) / 2;
+      [-1, 1].forEach(function (s2) {
+        var off = s2 * (gate / 2 + seg / 2);
+        var fw = box(t, seg, 14, x + sd.x * (half - t / 2) + px2 * off, z + sd.z * (half - t / 2) + pz2 * off, yardWallM);
+        addRect(fw.position.x, fw.position.z, (alongX ? t : seg) / 2, (alongX ? seg : t) / 2);
+      });
+      // арка над воротами
+      var ag = new THREE.Group();
+      ag.position.set(x + sd.x * (half - 0.7), 0, z + sd.z * (half - 0.7));
+      ag.rotation.y = Math.atan2(px2, pz2);
+      [-3.2, 3.2].forEach(function (ax) {
+        var pier = new THREE.Mesh(new THREE.BoxGeometry(1.4, 5.4, 1.6), archM);
+        pier.position.set(ax, 2.7, 0); ag.add(pier);
+      });
+      var arcTop = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.75, 8, 20, Math.PI), archM);
+      arcTop.position.set(0, 5.4, 0); ag.add(arcTop);
+      WORLD.add(ag);
+      // фонарь и лавка во дворе
+      var lp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 5.4, 6), new THREE.MeshLambertMaterial({ color: 0x10171a }));
+      lp.position.set(x + px2 * 11.5, 2.7, z + pz2 * 11.5); WORLD.add(lp);
+      var lh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.24), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }));
+      lh.position.set(x + px2 * 11.5, 5.35, z + pz2 * 11.5); WORLD.add(lh);
+      yardBench(x - px2 * 10.5, z - pz2 * 10.5, Math.atan2(px2, pz2));
+      if (y4.kind !== 'crystal') return;
       var ped = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.8, 0.72, 8), stone);
       ped.position.set(x, 0.36, z); WORLD.add(ped);
-      var cpx = -od.dz, cpz = od.dx;
       var cap = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 3.1), stoneTop);
       cap.position.set(x, 0.79, z); WORLD.add(cap);
       addRect(x, z, 1.2, 1.7);
-      var bigCry = crystalUnit(x, 1.62, z, 1.0, true);
+      var bigCry = crystalUnit(x, 1.62, z, 1.0, false);
       var extras = [];
       for (var ci = 0; ci < 2; ci++) {
-        var cx2 = x + cpx * (ci ? -1.35 : 1.35);
-        var cz2 = z + cpz * (ci ? -1.35 : 1.35);
-        extras.push(crystalUnit(cx2, 1.42, cz2, 0.62, false));
+        extras.push(crystalUnit(x + px2 * (ci ? -1.35 : 1.35), 1.42, z + pz2 * (ci ? -1.35 : 1.35), 0.62, false));
       }
-      crystals.push({ x: x, z: z, mesh: bigCry, extras: extras, got: false, i: r.i, j: r.j });
+      crystals.push({ x: x, z: z, mesh: bigCry, extras: extras, got: false, yard: y4 });
     }
-    for (var sk = 0; sk < SPIDER_ROOMS.length; sk++) {
-      var sr = SPIDER_ROOMS[sk];
-      buildCourt(cellX(sr.i), cellZ(sr.j), openDirOf(sr.i, sr.j));
-    }
-    // пустые дворы-обманки: выглядят так же, но внутри ничего нет
-    for (var ek = 0; ek < EMPTY_ROOMS.length; ek++) {
-      var er = EMPTY_ROOMS[ek];
-      buildCourt(cellX(er.i), cellZ(er.j), openDirOf(er.i, er.j));
-    }
+    for (var yi = 0; yi < YARDS.length; yi++) buildYard(YARDS[yi]);
     buildTunnels();
     buildHazards();
 
@@ -1080,8 +1117,7 @@
       new THREE.MeshBasicMaterial({ map: arrowTex(), transparent: true, depthTest: false, depthWrite: false }));
     darrow.rotation.set(-Math.PI / 2, 0, 0); darrow.position.set(0, 0.34, -9); darrow.renderOrder = 22; DOT.add(darrow);
     DOT.userData.arrow = darrow;
-    var dlabel = mapLabel('БЕГУН');
-    dlabel.scale.set(28, 6, 1); dlabel.position.set(0, 16, 0); DOT.add(dlabel);
+
     DOT.position.set(pos.x, 0, pos.z); MARKERS.add(DOT);
 
     // 3D-фигурка бегуна (вид сверху на карте)
@@ -1134,7 +1170,8 @@
     trailLine.frustumCulled = false; MARKERS.add(trailLine);
 
 for (var ss = 0; ss < SPIDERS.length; ss++) {
-      var sx2 = cellX(SPIDERS[ss].i), sz3 = cellZ(SPIDERS[ss].j);
+      var sx2 = SPIDERS[ss].x !== undefined ? SPIDERS[ss].x : cellX(SPIDERS[ss].i);
+      var sz3 = SPIDERS[ss].z !== undefined ? SPIDERS[ss].z : cellZ(SPIDERS[ss].j);
       var smesh = new THREE.Mesh(new THREE.PlaneGeometry(36, 36),
         new THREE.MeshBasicMaterial({ map: spiderIcon(), transparent: true, depthTest: true, depthWrite: false }));
       smesh.rotation.x = -Math.PI / 2; smesh.position.set(sx2, 1.2, sz3);
@@ -1208,7 +1245,10 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       b.position.set(x, h / 2, z); MAPWORLD.add(b);
     }
     var i, j;
+    var MTY = {};
+    YARDS.forEach(function (y5) { MTY[y5.bi + ',' + y5.bj] = 1; });
     for (i = 0; i < N - 1; i++) for (j = 0; j < N - 1; j++) {
+      if (MTY[i + ',' + j]) continue;
       lb(cellX(i) + PITCH / 2, cellZ(j) + PITCH / 2, BLOCK, BLOCK, 16 + ((i * 3 + j) % 3) * 4, (i * 3 + j) % 3);
     }
     for (i = 0; i < N; i++) for (j = 0; j < N; j++) {
@@ -1222,7 +1262,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       var t2 = TUNNELS[ti2];
       var tx = t2.horiz ? t2.mid : t2.side, tz = t2.horiz ? t2.side : t2.mid;
       lb(tx, tz, t2.horiz ? t2.len : 5.4, t2.horiz ? 5.4 : t2.len, 0.6, 0, 0x05090b);
-      var tag = mapLabel('ТОННЕЛЬ'); tag.scale.set(74, 16, 1); tag.position.set(tx, 40, tz); MAPWORLD.add(tag); window.__tunnelTags = (window.__tunnelTags || 0) + 1;
+
     }
     var dm = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.6), new THREE.MeshBasicMaterial({ color: 0x30e5dc }));
     dm.position.set(0, 1.9, cellZ(LAB.j) - ROAD / 2 + 0.02); MAPWORLD.add(dm);
@@ -1316,13 +1356,13 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
         root.position.set(-(bb.min.x + bb.max.x) / 2 * k, -bb.min.y * k, -(bb.min.z + bb.max.z) / 2 * k);
         var wrap = new THREE.Group(); wrap.add(root);
         var od = openDirOf(r.i, r.j);
-        wrap.position.set(cellX(r.i), -0.35, cellZ(r.j));
+        wrap.position.set(r.x !== undefined ? r.x : cellX(r.i), -0.35, r.z !== undefined ? r.z : cellZ(r.j));
         wrap.rotation.y = Math.atan2(od.dx, od.dz) + Math.PI / 2;
-        wrap.userData.base = { x: cellX(r.i), z: cellZ(r.j) };
+        wrap.userData.base = { x: r.x !== undefined ? r.x : cellX(r.i), z: r.z !== undefined ? r.z : cellZ(r.j) };
         WORLD.add(wrap); window.__spiders3d[si] = wrap;
         var shadow = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5),
           new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false, opacity: 0.5 }));
-        shadow.rotation.x = -Math.PI / 2; shadow.position.set(cellX(r.i), 0.16, cellZ(r.j)); WORLD.add(shadow);
+        shadow.rotation.x = -Math.PI / 2; shadow.position.set(r.x !== undefined ? r.x : cellX(r.i), 0.16, r.z !== undefined ? r.z : cellZ(r.j)); WORLD.add(shadow);
       }
       if (note) note.classList.add('hide');
       window.__spiderStatus = 'ok';
@@ -1838,7 +1878,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
   var integrity = 100, SHAKE = 0;
   var PROG_I = 0, SECT_NO = 1;
   var phase = 'run', phaseT = 0, PIT_FALL = null, PIT_ROOM = null;
-  var TOUR = [], TOUR_MAIN = [], CHECK = [], PITS = [], TUNNEL_STEPS = [];
+  var TOUR = [], TOUR_MAIN = [], CHECK = [], PITS = [], TUNNEL_STEPS = [], YARDS = [];
   var elHull = document.getElementById('hull');
 
   function sgn(v) { return v > 0 ? 1 : (v < 0 ? -1 : 0); }
@@ -1896,113 +1936,118 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     }
     return dfs({ i: x0, j: z0 }, -1, 0) ? route : null;
   }
+  // город: связный лабиринт улиц (все клетки соединены), как в прежней версии
+  function dfsCity() {
+    var vis = {}, stack = [], cur = { i: LAB.i, j: LAB.j }, d;
+    vis[cur.i + ',' + cur.j] = 1;
+    while (true) {
+      var nb = [];
+      for (d = 0; d < 4; d++) {
+        var nx = cur.i + DIRS4[d][0], nz = cur.j + DIRS4[d][1];
+        if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+        if (vis[nx + ',' + nz]) continue;
+        nb.push({ i: nx, j: nz });
+      }
+      if (nb.length) {
+        var nx2 = nb[Math.floor(rnd() * nb.length)];
+        setEdge(cur, nx2, true);
+        stack.push(cur); cur = nx2; vis[cur.i + ',' + cur.j] = 1;
+      } else if (stack.length) { cur = stack.pop(); } else break;
+    }
+    for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) {
+      if (i < N - 1 && !openE[i][j] && rnd() < 0.05) openE[i][j] = true;
+      if (j < N - 1 && !openN[i][j + 1] && rnd() < 0.05) openN[i][j + 1] = true;
+    }
+  }
+  function opens(a, b) {
+    if (a.i === b.i) return !!openN[a.i][Math.max(a.j, b.j)];
+    return !!openE[Math.min(a.i, b.i)][a.j];
+  }
+  // ветка от тупика до улицы: сколько кварталов вглубь и куда выходит
+  function branchOf(leaf, onRoute) {
+    var path = [leaf], cur = leaf, prev = null, d;
+    for (var k = 0; k < 4; k++) {
+      var nb = [];
+      for (d = 0; d < 4; d++) {
+        var nx = cur.i + DIRS4[d][0], nz = cur.j + DIRS4[d][1];
+        if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+        if (prev && nx === prev.i && nz === prev.j) continue;
+        if (!opens(cur, { i: nx, j: nz })) continue;
+        nb.push({ i: nx, j: nz });
+      }
+      if (nb.length !== 1) return null;
+      var n = nb[0], key = n.i + ',' + n.j;
+      if (onRoute[key] !== undefined) return { leaf: leaf, attach: n, at: onRoute[key], depth: path.length };
+      path.push(n); prev = cur; cur = n;
+    }
+    return null;
+  }
   function tryArea(target) {
+    var i, k;
     mazeClear();
+    dfsCity();
+    openN[LAB.i][LAB.j] = false;
+    openN[LAB.i][LAB.j + 1] = true;
     var walk = buildWalk(LAB.i, LAB.j + 1, target, [LAB]);
     if (!walk) return { why: 'walk' };
     var route = walk.slice().reverse().concat([{ i: LAB.i, j: LAB.j }]);
-    if (route.length < 30) return { why: 'short' };
-    var onRoute = {}, i, k;
-    for (i = 0; i < route.length; i++) onRoute[route[i].i + ',' + route[i].j] = i;
     for (i = 1; i < route.length; i++) setEdge(route[i - 1], route[i], true);
-    var used = {};
-    for (i = 0; i < route.length; i++) used[route[i].i + ',' + route[i].j] = 1;
+    var onRoute = {};
+    for (i = 0; i < route.length; i++) onRoute[route[i].i + ',' + route[i].j] = i;
 
-    // переулки в три клетки — дворы с кристаллами, по одному на участок
-    var rooms = [], lastAtt = -99;
-    for (var sc = 0; sc < SEC_COUNT; sc++) {
-      var lo = sc * (route.length - 1) / SEC_COUNT, hi = (sc + 1) * (route.length - 1) / SEC_COUNT, c0 = (lo + hi) / 2;
-      var order = [];
-      for (k = 6; k < route.length - 4; k++) {
-        if (route[k].att) continue;
-        if (Math.abs(k - lastAtt) < 3) continue;
-        order.push({ k: k, dd: Math.abs(k - c0) });
-      }
-      order.sort(function (u, v) { return u.dd - v.dd; });
-      var placed = false;
-      for (var oi = 0; oi < order.length && !placed; oi++) {
-        var c = route[order[oi].k];
-        for (var d = 0; d < 4 && !placed; d++) {
-          var cells = [], x = c.i, z = c.j, ok = true;
-          for (var st = 1; st <= 2; st++) {
-            var nx = x + DIRS4[d][0], nz = z + DIRS4[d][1];
-            if (nx < 0 || nz < 0 || nx >= N || nz >= N) { ok = false; break; }
-            if (onRoute[nx + ',' + nz] !== undefined || used[nx + ',' + nz]) { ok = false; break; }
-            cells.push({ i: nx, j: nz }); x = nx; z = nz;
-          }
-          if (!ok) continue;
-          setEdge(c, cells[0], true); setEdge(cells[0], cells[1], true);
-          for (var ci = 0; ci < 2; ci++) {
-            var cc = cells[ci], prevC = ci === 0 ? c : cells[ci - 1], nextC = ci < 1 ? cells[ci + 1] : null;
-            for (var dd = 0; dd < 4; dd++) {
-              var ax = cc.i + DIRS4[dd][0], az = cc.j + DIRS4[dd][1];
-              if (ax < 0 || az < 0 || ax >= N || az >= N) continue;
-              if ((prevC && ax === prevC.i && az === prevC.j) || (nextC && ax === nextC.i && az === nextC.j)) continue;
-              setEdge(cc, { i: ax, j: az }, false);
-            }
-            used[cc.i + ',' + cc.j] = 1;
-          }
-          c.att = 1; lastAtt = order[oi].k;
-          rooms.push({ i: cells[1].i, j: cells[1].j, px: c.i, pz: c.j, at: order[oi].k, tail: cells });
-          placed = true;
-        }
-      }
-      if (!placed) return { why: 'alley' + sc };
-    }
-
-    // карманы в одну клетку: паук и обманка на каждом участке
-    var pockets = [];
-    for (k = 1; k < route.length - 1; k++) {
-      var c3 = route[k];
-      for (var d2 = 0; d2 < 4; d2++) {
-        var nx2 = c3.i + DIRS4[d2][0], nz2 = c3.j + DIRS4[d2][1];
-        if (nx2 < 0 || nz2 < 0 || nx2 >= N || nz2 >= N) continue;
-        if (onRoute[nx2 + ',' + nz2] !== undefined || used[nx2 + ',' + nz2]) continue;
-        used[nx2 + ',' + nz2] = 1;
-        pockets.push({ i: nx2, j: nz2, px: c3.i, pz: c3.j, at: k });
-      }
-    }
-    var spiders = [], empties = [], taken = {};
-    for (var s2 = 0; s2 < SEC_COUNT; s2++) {
-      var mid = (s2 + 0.5) * (route.length - 1) / SEC_COUNT;
-      var arr = [];
-      for (k = 0; k < pockets.length; k++) {
-        var pk = pockets[k];
-        if (taken[pk.i + ',' + pk.j]) continue;
-        arr.push(pk);
-      }
-      arr.sort(function (u, v) { return Math.abs(u.at - mid) - Math.abs(v.at - mid); });
-      if (arr[0]) { spiders.push(arr[0]); taken[arr[0].i + ',' + arr[0].j] = 1; }
-      if (arr[1]) { empties.push(arr[1]); taken[arr[1].i + ',' + arr[1].j] = 1; }
-    }
-    if (spiders.length < SEC_COUNT || empties.length < SEC_COUNT) return { why: 'pockets' + pockets.length };
-    spiders.concat(empties).forEach(function (st) {
-      for (var dd2 = 0; dd2 < 4; dd2++) {
-        var ax2 = st.i + DIRS4[dd2][0], az2 = st.j + DIRS4[dd2][1];
-        if (ax2 < 0 || az2 < 0 || ax2 >= N || az2 >= N) continue;
-        if (ax2 === st.px && az2 === st.pz) continue;
-        setEdge({ i: st.i, j: st.j }, { i: ax2, j: az2 }, false);
-      }
-    });
-
-    // пара петель, чтобы лабиринт не был одной кишкой
-    var loops = 0;
-    for (var ii = 0; ii < N && loops < 8; ii++) for (var jj = 0; jj < N && loops < 8; jj++) {
-      if (ii < N - 1 && !openE[ii][jj] && rnd() < 0.05) { openE[ii][jj] = true; loops++; }
-      if (jj < N - 1 && !openN[ii][jj + 1] && rnd() < 0.05) { openN[ii][jj + 1] = true; loops++; }
-    }
-
-    // участки считаем по улице: каждый — отрезок маршрута
-    var tour = route.slice(), main = [];
-    for (i = 0; i < tour.length; i++) main.push(true);
+    // участки по улице
     var bounds = [0], lastB = 0, s4, k4;
     for (s4 = 1; s4 < SEC_COUNT; s4++) {
-      var want = Math.round(s4 * (tour.length - 1) / SEC_COUNT);
+      var want = Math.round(s4 * (route.length - 1) / SEC_COUNT);
       if (want <= lastB + 3) want = lastB + 3;
-      if (want >= tour.length - 3) want = tour.length - 4;
+      if (want >= route.length - 3) want = route.length - 4;
       bounds.push(want); lastB = want;
     }
-    bounds.push(tour.length - 1);
+    bounds.push(route.length - 1);
+
+    // дворы: кварталы по сторонам улицы, по три на участок
+    var yards = [], used = {};
+    for (var sc = 0; sc < SEC_COUNT; sc++) {
+      var lo = bounds[sc], hi = bounds[sc + 1];
+      var cand = [];
+      for (k = lo + 1; k < hi - 1; k++) {
+        var c = route[k], n2 = route[Math.min(route.length - 1, k + 1)];
+        var d = { x: sgn(n2.i - c.i), z: sgn(n2.j - c.j) };
+        if (!d.x && !d.z) continue;
+        var blocks;
+        if (d.x !== 0) {
+          // улица вдоль x: кварталы сверху и снизу
+          blocks = [{ bi: Math.min(c.i, c.i + d.x), bj: c.j - 1, sd: { x: 0, z: 1 } },
+                    { bi: Math.min(c.i, c.i + d.x), bj: c.j, sd: { x: 0, z: -1 } }];
+        } else {
+          blocks = [{ bi: c.i - 1, bj: Math.min(c.j, c.j + d.z), sd: { x: 1, z: 0 } },
+                    { bi: c.i, bj: Math.min(c.j, c.j + d.z), sd: { x: -1, z: 0 } }];
+        }
+        for (var bi2 = 0; bi2 < blocks.length; bi2++) {
+          var b3 = blocks[bi2];
+          if (b3.bi < 0 || b3.bj < 0 || b3.bi >= N - 1 || b3.bj >= N - 1) continue;
+          if (used[b3.bi + ',' + b3.bj]) continue;
+          cand.push({ bi: b3.bi, bj: b3.bj, sd: b3.sd, at: k });
+        }
+      }
+      if (cand.length < 3) return { why: 'blocks' + cand.length };
+      var kinds = ['crystal', 'spider', 'empty'];
+      for (var q = 0; q < 3; q++) {
+        var pick = cand[Math.min(cand.length - 1, Math.floor((q + 0.5) * cand.length / 3))];
+        var tries = 0;
+        while (used[pick.bi + ',' + pick.bj] && tries < cand.length) { pick = cand[(cand.indexOf(pick) + 1) % cand.length]; tries++; }
+        if (used[pick.bi + ',' + pick.bj]) break;
+        used[pick.bi + ',' + pick.bj] = 1;
+        yards.push({ bi: pick.bi, bj: pick.bj, sd: pick.sd, at: pick.at, kind: kinds[q] });
+      }
+    }
+    var rooms2 = yards.filter(function (y2) { return y2.kind === 'crystal'; });
+    var spiders = yards.filter(function (y2) { return y2.kind === 'spider'; });
+    var empties = yards.filter(function (y2) { return y2.kind === 'empty'; });
+    if (rooms2.length < SEC_COUNT - 1) return { why: 'yards' + rooms2.length };
+
+    var tour = route.slice(), main = [];
+    for (i = 0; i < tour.length; i++) main.push(true);
     var turns = [];
     for (s4 = 0; s4 < SEC_COUNT; s4++) {
       var t = 0;
@@ -2016,7 +2061,7 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       }
       turns.push(t);
     }
-    return { ok: true, route: route, rooms: rooms, spiders: spiders, empties: empties,
+    return { ok: true, route: route, rooms: rooms2, spiders: spiders, empties: empties, yards: yards,
              tour: tour, main: main, check: bounds, turns: turns,
              failTurns: turns.filter(function (q) { return q < 3; }).length };
   }
@@ -2026,8 +2071,8 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
       if (Date.now() - tStart > 1200) break;
       seed = 20261201 + att * 7919;
       WALK_STEPS = 0;
-      var c = tryArea(70);
-      if (!c || !c.ok) continue;
+      var c = tryArea(75);
+      if (!c || !c.ok) { window.__why = window.__why || {}; var w = (c && c.why) || 'null'; window.__why[w] = (window.__why[w] || 0) + 1; continue; }
       var score = c.failTurns * 24 + Math.abs(c.tour.length - 100) * 0.5 +
         Math.abs(c.spiders.length - SEC_COUNT) * 2 + Math.abs(c.empties.length - SEC_COUNT) * 2;
       if (!best || score < best.score) best = { score: score, att: att, seed: seed, c: c };
@@ -2038,11 +2083,18 @@ for (var ss = 0; ss < SPIDERS.length; ss++) {
     var c2 = best.c;
     // повторяем ту же последовательность rnd(), чтобы стены совпали с расчётом
     mazeClear();
-    var again = tryArea(70);
+    var again = tryArea(75);
     if (!again || !again.ok) again = c2;
     START = again.route[0]; PATH = again.route;
     rooms = again.rooms; SPIDER_ROOMS = again.spiders;
-    EMPTY_ROOMS = again.empties.map(function (e) { return { i: e.i, j: e.j }; });
+    YARDS = again.yards; EMPTY_ROOMS = again.empties;
+    YARDS.forEach(function (y2) {
+      y2.x = cellX(y2.bi) + PITCH / 2;
+      y2.z = cellZ(y2.bj) + PITCH / 2;
+      y2.sd = y2.sd || { x: 0, z: 1 };
+    });
+    rooms.forEach(function (r2) { r2.x = r2.x || (cellX(r2.bi) + PITCH / 2); r2.z = r2.z || (cellZ(r2.bj) + PITCH / 2); });
+    SPIDER_ROOMS.forEach(function (r3) { r3.x = r3.x || (cellX(r3.bi) + PITCH / 2); r3.z = r3.z || (cellZ(r3.bj) + PITCH / 2); });
     TOUR = again.tour; TOUR_MAIN = again.main; CHECK = again.check;
     window.__plan = {
       att: best.att, seed: best.seed, route: again.route.length, tour: TOUR.length,
