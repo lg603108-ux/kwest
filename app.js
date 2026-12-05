@@ -876,10 +876,7 @@ function scoreOf(name){
   if(!node(name)&&name!=='task01')return 0;
   // Штраф идущего задания уменьшает общий импульс сразу: после обороны 100
   // подсказка даёт 85, а сотня добавится по завершении.
-  var sc=Math.min(100,earnedOf(name)-Math.round(penaltyOf(name)));
-  // Пройденное задание ниже нуля не уходит: долг не переходит на другие задания.
-  if(doneTask(name)&&sc<0)sc=0;
-  return sc;
+  return Math.min(100,earnedOf(name)-Math.round(penaltyOf(name)));
 }
 function totals(){
   var out={total:0,max:ORDER.length*100,parts:[]};
