@@ -813,7 +813,17 @@ function doneTask(name){
   var ph=phase();
   if(name==='task01')return ph==='result'||/^task\d\d$/.test(ph);
   var n=node(name);if(!n)return false;
-  if(name==='task07')return ph==='task08'||ph==='task09'||ph==='task10';
+  if(name==='task07'){
+    // Сотня появляется на ПОСЛЕДНЕМ экране задания — где кнопка «Войти в лабораторию»,
+    // а не после перехода к записи с камер. Признак финиша 10-го участка: номер 9
+    // и новый итог забега (roundAt хранит итог 9-го участка, с которого начался десятый).
+    if(ph==='task08'||ph==='task09'||ph==='task10')return true;
+    if(num(n.round)>=9&&n.result&&n.result.at){
+      var ra=String(n.roundAt||'');
+      return !ra||String(n.result.at)!==ra;
+    }
+    return false;
+  }
   return n.stage==='done'||n.completed===true||num(n.completedAt)>0;
 }
 // Штрафы: у остальных заданий они уже накоплены в комнате, у задания 10 — только по счётчикам.
