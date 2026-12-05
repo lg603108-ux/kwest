@@ -176,12 +176,15 @@ els.start.hidden=true;els.left.hidden=false;els.right.hidden=false;els.bottom.hi
 status('');
 if(cap()){
 els.bottom.classList.remove('compact');
-try{video.pause();}catch(e){}
-if(video)video.classList.add('t2-dim');
+// У капитана ролик идёт под глитчем: «Аномалия испортила видео, жди подсказки друзей».
+// Переход к шифру от него НЕ зависит — панели и ввод работают сразу.
+if(els.broken)els.broken.hidden=false;
+if(video)video.classList.add('broken');
 els.buttons.hidden=false;els.remove.hidden=false;els.check.hidden=false;els.repeat.hidden=true;
 els.hint.style.display='';els.cells.style.pointerEvents='auto';
 els.left.style.pointerEvents='auto';els.right.style.pointerEvents='auto';
 updateDigitsHint();renderCells();
+if(!S.seqSeen){S.seqSeen=true;startMedia('sequence',0,'sequence');}
 }else{
 els.bottom.classList.add('compact');
 els.buttons.hidden=false;els.remove.hidden=true;els.check.hidden=true;els.repeat.hidden=false;
