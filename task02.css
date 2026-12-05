@@ -31,6 +31,7 @@
 #t2 .t2-cell:empty::before{content:'·';color:#4a6a6a}
 #t2 .t2-buttons{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 #t2 .t2-buttons[hidden]{display:none}
+#t2 .t2-btn[hidden]{display:none!important}
 #t2 .t2-btn{min-height:44px;padding:9px 14px;font-size:14px;font-weight:700;border:0;border-radius:10px;background:#20383e;color:#fff;cursor:pointer}
 #t2 .t2-btn.primary{background:linear-gradient(110deg,#25c8bd,#30e5dc);color:#000}
 #t2 .t2-btn:disabled{opacity:.45;cursor:wait}
