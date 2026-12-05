@@ -396,7 +396,12 @@ video.muted=!!(opts&&opts.intro)&&!cap();
 video.onloadedmetadata=function(){
 // Перемотку к общему времени делаем только для длинной инструкции. Короткий клип
 // химеры всегда начинается с первого кадра — иначе он «прыгает» в конец.
-if(opts&&opts.intro){const offset=Math.max(0,(Date.now()-at)/1000);if(offset>0.5&&video.duration)try{video.currentTime=Math.min(offset,Math.max(0,video.duration-0.1));}catch(e){}}
+if(opts&&opts.intro){
+// Капитан смотрит инструкцию целиком с начала (звук только у него); игрок без звука
+// догоняет общее время и присоединяется к тому месту, где уже смотрит капитан.
+if(cap()){try{video.currentTime=0;}catch(e){}}
+else{const offset=Math.max(0,(Date.now()-at)/1000);if(offset>0.5&&video.duration)try{video.currentTime=Math.min(offset,Math.max(0,video.duration-0.1));}catch(e){}}
+}
 if(!(opts&&opts.intro))scheduleWatchdog(at,key);
 };
 video.onerror=function(){

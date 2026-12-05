@@ -296,7 +296,11 @@ function showMediaBtn(text,fn){if(!els.media)return;els.media.hidden=false;els.m
 function scheduleMedia(src,at,key){
 stopMedia();mediaKey=key;mediaRetries=0;
 video.muted=!cap();
-video.onloadedmetadata=function(){const offset=Math.max(0,(Date.now()-at)/1000);if(offset>0.5&&video.duration)try{video.currentTime=Math.min(offset,Math.max(0,video.duration-0.1));}catch(e){}};
+video.onloadedmetadata=function(){
+// Капитан всегда смотрит инструкцию целиком с начала: звук идёт только у него, команда слушает его.
+// Игрок без звука догоняет общее время — присоединяется к тому месту, где уже смотрит капитан.
+if(cap()){try{video.currentTime=0;}catch(e){}return;}
+const offset=Math.max(0,(Date.now()-at)/1000);if(offset>0.5&&video.duration)try{video.currentTime=Math.min(offset,Math.max(0,video.duration-0.1));}catch(e){}};
 video.onerror=function(){
 if(!active||mediaKey!==key||!video)return;
 if(mediaRetries<2){mediaRetries++;status('Повторная загрузка видео…');setTimeout(function(){if(!active||mediaKey!==key||!video)return;try{video.src=src;video.load();}catch(e){}beginPlay();},1500);return;}
