@@ -23,10 +23,10 @@ const RIGHT=[{id:'oval',digit:1},{id:'infinity',digit:3},{id:'arc',digit:2},{id:
 const CODE=[2,5,1,9,3,8];
 const HINT_SWAP='Порядок цифр должен совпадать с порядком фигур в ролике. Нажмите ОДНУ ячейку, затем ДРУГУЮ — они поменяются местами.';
 const HINT_PLAYER='Код вводит капитан. Подсказывайте ему, в каком порядке шли цифры в ролике.';
-let root=null,video=null,els={},S=null,active=false,lastKey='',digTimer=null,startTimer=null,curStage='wait',lastSrc='',stallTimer=null,phraseDone=false,hintVoiceLevel=0,playerSeqLock=false,pendingSeq=false,introStarted=false;
+let root=null,video=null,els={},S=null,active=false,lastKey='',digTimer=null,startTimer=null,curStage='wait',lastSrc='',stallTimer=null,phraseDone=false,hintVoiceLevel=0,pendingSeq=false,introStarted=false,pendingStageName='',pendingTimer=0;
 function cap(){return !!(window.NET&&window.NET.isCaptain());}
 function ref(){return firebase.database().ref('rooms/'+window.NET.room.code+'/tasks/task02');}
-function put(obj){ref().update(obj).catch(function(e){status('Ошибка записи: '+(e&&e.message||e));if(els.startBtn)els.startBtn.disabled=false;});}
+function put(obj){ref().update(obj).then(function(){if(S)S.writeError='';}).catch(function(e){var m='Не удалось записать ход: '+((e&&e.message)||e);if(S)S.writeError=m;status(m);if(els.startBtn)els.startBtn.disabled=false;});}
 function playSfx(file,volume){try{var a=new Audio('assets/'+file);a.volume=volume;a.play().catch(function(){});}catch(e){}}
 var t2Music=null;
 function startMusic(){if(t2Music){if(t2Music.paused)t2Music.play().catch(function(){});return;}try{t2Music=new Audio('assets/music_defense_loop.mp3');t2Music.loop=true;t2Music.volume=.05;t2Music.play().catch(function(){});}catch(e){t2Music=null;}}
@@ -35,8 +35,8 @@ function goFullscreen(){/* просим общий полноэкранный р
 function mount(container){
 if(root)unmount();
 active=true;
-S={digits:[],hl:null,wrong:-1,hintLevel:0,attempts:0,accepted:false,soundOn:cap(),seqEnded:false};
-playerSeqLock=false;pendingSeq=false;introStarted=false;
+S={digits:[],hl:null,wrong:-1,hintLevel:0,attempts:0,accepted:false,soundOn:cap(),seqEnded:false,seqSeen:false,writeError:''};
+pendingSeq=false;pendingStageName='';introStarted=false;
 root=document.createElement('div');root.id='t2';container.appendChild(root);
 root.innerHTML=
 '<video class="t2-video" playsinline preload="auto"></video>'+
@@ -58,11 +58,10 @@ root.innerHTML=
 '<div class="t2-rotate">Поверните телефон горизонтально</div>'+
 '<div class="t2-start" id="t2-start"><h1>Кристальный шифр</h1><button id="t2-start-btn" type="button">▶ Запустить видео для всех</button><p class="t2-nextnote" id="t2-waitnote" hidden>Ждём, когда капитан запустит видео…</p></div>';
 video=root.querySelector('.t2-video');
-// Как в исходной версии октября: ролик начинает загружаться и играть сразу при входе в задание,
-// без ожидания нажатия. Звук выключен, картинка закрыта экраном описания. К моменту нажатия
-// кнопки ролик уже загружен, поэтому запуск мгновенный.
+// Ролик только скачивается: за экраном описания он не играет. Раньше он запускался сам,
+// доигрывал молча, и по кнопке шёл второй раз — автор видела «инструкцию по кругу».
 try{if(window.__stopQuestAudio)window.__stopQuestAudio();}catch(e){}
-try{video.preload='auto';lastSrc=mediaSrc('intro',0);video.src=lastSrc;video.muted=true;video.play().catch(function(){});}catch(e){}
+try{video.preload='auto';lastSrc=mediaSrc('intro',0);video.src=lastSrc;video.muted=true;video.load();}catch(e){}
 els={left:root.querySelector('#t2-left'),right:root.querySelector('#t2-right'),broken:root.querySelector('#t2-broken'),status:root.querySelector('#t2-status'),sound:root.querySelector('#t2-sound'),bottom:root.querySelector('#t2-bottom'),hint:root.querySelector('#t2-hint'),tip:root.querySelector('#t2-tip'),cells:root.querySelector('#t2-cells'),buttons:root.querySelector('#t2-buttons'),remove:root.querySelector('#t2-remove'),repeat:root.querySelector('#t2-repeat'),check:root.querySelector('#t2-check'),nextwrap:root.querySelector('#t2-nextwrap'),continueBtn:root.querySelector('#t2-continue'),playernote:root.querySelector('#t2-playernote'),donenote:root.querySelector('#t2-donenote'),start:root.querySelector('#t2-start'),startBtn:root.querySelector('#t2-start-btn'),waitnote:root.querySelector('#t2-waitnote')};
 LEFT.forEach(function(it){els.left.appendChild(makeRow(it));});
 RIGHT.forEach(function(it){els.right.appendChild(makeRow(it));});
@@ -71,16 +70,17 @@ els.remove.addEventListener('click',onRemove);
 // Повторный просмотр НЕ стирает набранные цифры и не сбрасывает подсказки:
 // капитан может пересмотреть ролик, не начиная набор заново.
 els.repeat.addEventListener('click',function(){
-if(cap()){clearTimeout(digTimer);put({stage:'sequence',startsAt:Date.now()+1500,digits:S.digits.join(',')});return;}
+// Капитану ролик не показывается: повтор у него ничего не делает.
+if(cap())return;
 if(!active)return;
 // Игрок смотрит ролик только у себя: комната и набор цифр не меняются.
-playerSeqLock=true;startMedia('sequence',0,'sequence');
+startMedia('sequence',0,'sequence');
 });
 els.check.addEventListener('click',onCheck);
 els.sound.addEventListener('click',toggleSound);
 els.continueBtn.addEventListener('click',function(){els.continueBtn.hidden=true;els.donenote.hidden=false;});
 // Ролик пошёл — убираем аварийную кнопку.
-video.addEventListener('playing',function(){clearTimeout(stallTimer);status('');});
+video.addEventListener('playing',function(){clearTimeout(stallTimer);if(!(S&&S.writeError))status('');});
 // Игрок не вводит цифры: при нажатии на кнопку задания показываем подсказку.
 function notCaptainHint(){var t=document.getElementById('toast');if(!t)return;t.textContent='Код вводит капитан';t.style.display='block';clearTimeout(window.__t2hint);window.__t2hint=setTimeout(function(){t.style.display='none';},2200);}
 if(root)root.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('button'):null;if(!b)return;if(b.id==='t2-start-btn'||b.id==='t2-sound'||b.id==='t2-repeat')return;if(!cap())notCaptainHint();},true);
@@ -94,6 +94,9 @@ els.start.hidden=true;status('');
 try{video.currentTime=0;}catch(e){}
 startWithSound();
 put({stage:'intro',startsAt:Date.now(),rev:1});
+// Если браузер всё же не пустил ролик с первого касания, через 4 секунды просим коснуться
+// экрана ещё раз: иначе капитан останется на замершем кадре и задание не начнётся.
+setTimeout(function(){if(!active||curStage!=='intro'||!video)return;if(video.paused||video.currentTime<0.3){status('Ролик не пошёл — коснитесь экрана');armUnmute();}},4000);
 });
 // Полноэкранный режим здесь не запрашиваем: запрос во время нажатия по цифре прерывал
 // нажатие и блокировал ввод. Вход в полный экран делает общий обработчик страницы.
@@ -102,7 +105,7 @@ render(window.NET.room);
 window.NET.onRoom(function(room){if(active)render(room);});
 }
 function makeRow(it){const r=document.createElement('div');r.className='t2-row';r.dataset.digit=it.digit;r.innerHTML='<span class="shape">'+SHAPES[it.id]+'</span><span class="digit">'+it.digit+'</span>';r.addEventListener('click',function(){onRow(it.digit);});return r;}
-function unmount(){active=false;if(window.__t2unmute){document.removeEventListener('pointerdown',window.__t2unmute,true);window.__t2unmute=null;}clearTimeout(startTimer);clearTimeout(digTimer);clearTimeout(stallTimer);if(video){video.pause();video.removeAttribute('src');video.load();}if(root&&root.parentNode)root.parentNode.removeChild(root);root=null;video=null;els={};lastKey='';curStage='wait';lastSrc='';phraseDone=false;hintVoiceLevel=0;playerSeqLock=false;pendingSeq=false;introStarted=false;}
+function unmount(){active=false;if(window.__t2unmute){document.removeEventListener('pointerdown',window.__t2unmute,true);window.__t2unmute=null;}clearTimeout(startTimer);clearTimeout(digTimer);clearTimeout(stallTimer);clearTimeout(pendingTimer);if(video){video.pause();video.removeAttribute('src');video.load();}if(root&&root.parentNode)root.parentNode.removeChild(root);root=null;video=null;els={};lastKey='';curStage='wait';lastSrc='';phraseDone=false;hintVoiceLevel=0;pendingSeq=false;pendingStageName='';pendingTimer=0;introStarted=false;}
 function status(t){if(!els.status)return;els.status.textContent=t||'';els.status.style.display=t?'':'none';}
 function hint(t,kind){if(!els.hint)return;els.hint.textContent=t||'';els.hint.className='t2-hint'+(kind?' '+kind:'');}
 // Подсказки живут в отдельной строке: инструкция по кнопкам её больше не затирает.
@@ -141,50 +144,58 @@ els.playernote.hidden=!(!cap()&&stage==='done');
 }
 function applyStage(stage,at){
 curStage=stage;clearTimeout(startTimer);clearTimeout(stallTimer);
-// У игрока ролик с кристаллами идёт своим ходом: этап капитана его не обрывает.
-if(!cap()&&stage==='sequence'&&introStarted&&lastSrc===mediaSrc('intro',0)&&video&&!video.ended){pendingSeq=true;
-// Если ролик завис и сам не доиграет, не держим игрока вечно на вступлении.
-setTimeout(function(){if(pendingSeq&&(!video||video.paused||video.readyState<2)){pendingSeq=false;applyStage('sequence',Date.now());}},8000);
+// Игроку ролик с фигурами показывается после вступления, а не поверх него.
+if(!cap()&&(stage==='sequence'||stage==='swap')&&introStarted&&lastSrc===mediaSrc('intro',0)&&video&&!video.ended){
+pendingSeq=true;pendingStageName=stage;
+// Если вступление зависло и само не доиграет, не держим игрока вечно.
+if(!pendingTimer)pendingTimer=setTimeout(function(){pendingTimer=0;if(!pendingSeq)return;pendingSeq=false;introStarted=false;applyStage(pendingStageName,Date.now());},8000);
 return;}
-// Полоса «испорченного видео» существует только на экране капитана и только на ролике с фигурами.
 if(els.broken)els.broken.hidden=true;
-if(video)video.classList.remove('broken');
+if(video){video.classList.remove('broken');video.classList.remove('t2-dim');}
 // Смена этапа не сбрасывает подсказки: на шаге ввода они восстанавливаются,
 // на остальных просто прячутся, а номер ступени остаётся в S и в комнате.
-if(stage==='swap')applyHintLevel(S.hintLevel);else tip('');
-if(stage==='swap')startMusic();else stopMusic();
-// Фраза «капитан вводит код» убрана совсем (просьба автора 26.11): она дублировала
-// похожую запись, которая уже звучит в начале задания, и накладывалась на неё.
-// phraseDone оставлен, чтобы старые вызовы ничего не запускали.
-// При смене этапа убираем аварийную плашку: иначе она оставалась поверх экрана
-// и перекрывала нажатия по цифрам.
+if(stage==='sequence'||stage==='swap')applyHintLevel(S.hintLevel);else tip('');
+if(stage==='sequence'||stage==='swap')startMusic();else stopMusic();
 S.soundOn=(stage==='intro'||stage==='wait'||stage==='reveal')?cap():true;
 video.muted=!S.soundOn;els.sound.textContent=S.soundOn?'♪':'×';
 if(stage==='wait'){els.start.hidden=false;els.left.hidden=true;els.right.hidden=true;els.bottom.hidden=true;els.nextwrap.hidden=true;status('');
-// На экране описания ролик идёт без звука у всех, включая капитана: иначе его музыка
-// слышна ещё до нажатия кнопки. Звук включается только по нажатию.
-S.soundOn=false;video.muted=true;els.sound.textContent='×';
-if(video&&video.paused&&!video.error){video.play().catch(function(){});}}
+// На экране описания ролик только скачивается: он не играет, пока капитан не нажмёт кнопку.
+S.soundOn=false;video.muted=true;els.sound.textContent='×';}
 else if(stage==='intro'){if(!cap())introStarted=true;els.start.hidden=true;els.left.hidden=true;els.right.hidden=true;els.bottom.hidden=true;els.nextwrap.hidden=true;
 // У капитана ролик уже запущен нажатием кнопки — не перезапускаем его и не трогаем src.
 if(cap()&&!video.paused&&lastSrc===mediaSrc('intro',0)){
 status('');
-// Единственная правка перехода: ролик уже играет, и обработчик окончания ему не назначен.
-// Без этого инструкция доигрывала и оставалась на экране, а задание не начиналось.
-video.onended=function(){if(cap())put({stage:'sequence',startsAt:Date.now()+2000});};
+video.onended=function(){if(cap())put({stage:'swap',startsAt:Date.now()+1200});};
 }
-else if(cap()&&video.ended){put({stage:'sequence',startsAt:Date.now()+2000});}
+else if(cap()&&video.ended){put({stage:'swap',startsAt:Date.now()+1200});}
 else{schedulePlay('intro',at,'intro');}}
-else if(stage==='sequence'){els.start.hidden=true;els.left.hidden=false;els.right.hidden=false;els.bottom.hidden=false;els.bottom.classList.add('compact');els.buttons.hidden=true;els.hint.style.display='none';els.nextwrap.hidden=true;clearDim();schedulePlay('sequence',at,'sequence');
-// Капитан ролик с кристаллами не видит: он идёт, но под глитчем и затемнением,
-// а цифры капитану подсказывают игроки, которые смотрят ролик нормально.
-if(cap()){if(els.broken)els.broken.hidden=false;video.classList.add('broken');}}
-else if(stage==='swap'){els.start.hidden=true;els.left.hidden=false;els.right.hidden=false;els.bottom.hidden=false;els.bottom.classList.remove('compact');els.nextwrap.hidden=true;if(cap())video.pause();else if(lastSrc===mediaSrc('intro',0))video.pause();status('');
-if(cap()){els.buttons.hidden=false;els.remove.hidden=false;els.check.hidden=false;els.repeat.hidden=false;els.repeat.textContent='Повторить видео';els.hint.style.display='';updateDigitsHint();els.cells.style.pointerEvents='auto';els.left.style.pointerEvents='auto';els.right.style.pointerEvents='auto';}
-else{els.buttons.hidden=false;els.remove.hidden=true;els.check.hidden=true;els.repeat.hidden=false;els.repeat.textContent='▶ Посмотреть ролик ещё раз';els.hint.style.display='';hint(HINT_PLAYER);els.cells.style.pointerEvents='none';els.left.style.pointerEvents='none';els.right.style.pointerEvents='none';}
-renderCells();}
+else if(stage==='sequence'||stage==='swap'){
+// Капитан ролик не видит и ждать его незачем: сразу шифр — панели с фигурами и ввод цифр.
+// Игрок в это время смотрит ролик с фигурами и диктует капитану.
+els.start.hidden=true;els.left.hidden=false;els.right.hidden=false;els.bottom.hidden=false;els.nextwrap.hidden=true;
+status('');
+if(cap()){
+els.bottom.classList.remove('compact');
+try{video.pause();}catch(e){}
+if(video)video.classList.add('t2-dim');
+els.buttons.hidden=false;els.remove.hidden=false;els.check.hidden=false;els.repeat.hidden=true;
+els.hint.style.display='';els.cells.style.pointerEvents='auto';
+els.left.style.pointerEvents='auto';els.right.style.pointerEvents='auto';
+updateDigitsHint();renderCells();
+}else{
+els.bottom.classList.add('compact');
+els.buttons.hidden=false;els.remove.hidden=true;els.check.hidden=true;els.repeat.hidden=false;
+els.repeat.textContent='▶ Посмотреть ролик ещё раз';
+els.hint.style.display='';hint(HINT_PLAYER);
+els.cells.style.pointerEvents='none';els.left.style.pointerEvents='none';els.right.style.pointerEvents='none';
+renderCells();
+// Ролик запускается один раз за вход: обновления комнаты его не перезапускают.
+if(!S.seqSeen){S.seqSeen=true;status('Загружаем ролик…');startMedia('sequence',0,'sequence');}
+}}
 else if(stage==='reveal'){els.start.hidden=true;els.left.hidden=true;els.right.hidden=true;els.bottom.hidden=true;els.nextwrap.hidden=true;schedulePlay('reveal',at,'reveal');}
 else if(stage==='done'){els.start.hidden=true;els.left.hidden=true;els.right.hidden=true;els.bottom.hidden=true;els.nextwrap.hidden=false;status('');}
+// Отказ записи не исчезает при смене экрана — иначе он выглядит как зависшее видео.
+if(S&&S.writeError)status(S.writeError);
 }
 // Проверка идёт по ПОРЯДКУ цифр: 251938, как фигуры идут в ролике. Возрастание отменено.
 // Порядок цифр — тот же, что порядок фигур в ролике (251938). Возрастание отменено.
@@ -213,11 +224,6 @@ if(!p)return;
 [].forEach.call(p.children,function(r){r.classList.remove('dim');});
 });
 }
-// Переход к расстановке. Ролик при этом останавливается и НЕ повторяется:
-// раньше ожидание на шаге показа видео заставляло его запускаться заново по кругу.
-function goSwap(){
-put({stage:'swap',startsAt:Date.now(),digits:S.digits.join(',')});
-}
 // Строка под ячейками: сначала «введите шесть цифр», потом инструкция обмена.
 // Набор здесь НЕ проверяется: любые шесть цифр можно отправить на проверку,
 // неверный набор отклоняет «Открыть дверь» и включает подсказки по ступеням.
@@ -233,7 +239,7 @@ hint(HINT_SWAP);
 }
 function schedulePlay(name,at,stage){
 // У игроков ролик всегда идёт с начала: догон по общему времени обрезал кристаллы.
-if(!cap()){if(playerSeqLock&&stage!=='sequence')return;startMedia(name,0,stage);return;}
+if(!cap()){startMedia(name,0,stage);return;}
 const delay=at-Date.now();
 if(delay>250){status('Видео начнётся одновременно у всех…');startTimer=setTimeout(function(){status('');startMedia(name,0,stage);},delay);}
 else{startMedia(name,Math.max(0,Date.now()-at)/1000,stage);}
@@ -244,8 +250,8 @@ else{startMedia(name,Math.max(0,Date.now()-at)/1000,stage);}
 // Запасной источник берём только по реальной ошибке файла (video.onerror).
 function advance(stage){
 if(!cap())return;
-if(stage==='intro')put({stage:'sequence',startsAt:Date.now()+2000});
-else if(stage==='sequence'){S.seqEnded=true;goSwap();}
+// Вступление кончилось — капитан сразу получает шифр, без экрана с искажением.
+if(stage==='intro')put({stage:'swap',startsAt:Date.now()+1200});
 else if(stage==='reveal')put({stage:'done',startsAt:Date.now()});
 }
 // Первое касание на экране возвращает звук, если браузер не разрешил его сразу.
@@ -289,8 +295,10 @@ const url=mediaSrc(name,i++);
 // Обработчик окончания ставим ВСЕГДА: ранний выход без него оставлял ролик
 // без перехода — инструкция доигрывала, а задание не начиналось.
 video.onended=function(){
-if(!cap()&&stage==='intro'&&pendingSeq){pendingSeq=false;applyStage('sequence',Date.now());return;}
-if(!cap()&&stage==='sequence'){playerSeqLock=false;if(curStage==='reveal'){startMedia('reveal',0,'reveal');return;}}
+// Игрок: вступление доиграло — показываем ролик с фигурами (если капитан уже в шифре).
+if(!cap()&&stage==='intro'&&pendingSeq){pendingSeq=false;applyStage(pendingStageName||'swap',Date.now());return;}
+// Игрок: ролик с фигурами доиграл — остаёмся на последнем кадре, ничего не перезапускаем.
+if(!cap()&&(stage==='sequence'||stage==='swap'))return;
 advance(stage);
 };
 const same=lastSrc===url&&!video.error;
@@ -307,7 +315,6 @@ video.oncanplay=seek;
 video.onerror=function(){if(i<MEDIA[name].length)tryOne();};
 // Звук по ролям: у капитана всюду, у игроков — только на ролике с кристаллами
 // (вступление и открытие двери у них беззвучные, чтобы не было эха).
-if(!cap())playerSeqLock=(name==='sequence');
 if(cap()||name==='sequence')startWithSound();else startMuted();
 })();
 }
@@ -317,9 +324,7 @@ if(curStage!=='sequence'&&curStage!=='swap')return;
 if(S.digits.includes(d))return;
 if(S.digits.length>=6)return;
 S.digits.push(d);writeDigits();
-if(curStage==='swap')updateDigitsHint();else renderCells();
-// ролик уже кончился, а цифр не хватало — как только набраны все шесть и набор верный, к порядку
-if(curStage==='sequence'&&S.seqEnded&&S.digits.length===6)goSwap();
+if(curStage==='swap'||curStage==='sequence')updateDigitsHint();else renderCells();
 }
 function onCell(i){
 if(!cap()||S.accepted)return;
@@ -341,7 +346,7 @@ renderCells();writeDigits();
 function onRemove(){
 if(!cap()||S.accepted||(curStage!=='swap'&&curStage!=='sequence')||S.hl===null)return;
 S.digits.splice(S.hl,1);S.hl=null;S.wrong=-1;
-if(curStage==='swap')updateDigitsHint();
+if(curStage==='swap'||curStage==='sequence')updateDigitsHint();
 else hint('Выберите лишнюю цифру и нажмите «Убрать выбранную».');
 renderCells();writeDigits();
 }
@@ -351,11 +356,11 @@ if(!els.cells)return;
 els.cells.innerHTML='';
 const wi=(S.hintLevel>=3)?firstWrong():-1;
 for(let i=0;i<6;i++){const c=document.createElement('div');c.className='t2-cell'+(S.hl===i?' hl':'')+(wi===i?' wrong':'');c.dataset.i=i;c.textContent=S.digits[i]!==undefined?S.digits[i]:'';els.cells.appendChild(c);}
-els.check.disabled=!(cap()&&curStage==='swap'&&S.digits.length===6&&!S.accepted);
+els.check.disabled=!(cap()&&(curStage==='swap'||curStage==='sequence')&&S.digits.length===6&&!S.accepted);
 els.remove.disabled=(S.hl===null);
 }
 function onCheck(){
-if(!cap()||S.accepted||curStage!=='swap'||S.digits.length!==6)return;
+if(!cap()||S.accepted||(curStage!=='swap'&&curStage!=='sequence')||S.digits.length!==6)return;
 if(codeOk()){S.accepted=true;playSfx('sfx_crystal_ready.mp3',.6);stopMusic();hint('Код принят!','ok');writeDigits();put({stage:'reveal',startsAt:Date.now()+1500,accepted:true});}
 else{
 S.attempts++;S.hl=null;S.wrong=-1;clearTimeout(digTimer);
