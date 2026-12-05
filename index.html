@@ -237,7 +237,7 @@ body[data-screen="cinema"] #movie-title{top:78px}
 @media(max-width:740px){#t2 .t2-panel{width:92px;padding:6px;gap:6px}#t2 .t2-row{padding:8px 6px}#t2 .t2-row .shape{width:26px;height:26px;flex:0 0 26px}#t2 .t2-row .digit{font-size:20px}#t2 .t2-cell{width:40px;height:40px;font-size:20px}#t2 .t2-bottom.compact .t2-cell{width:30px;height:30px;font-size:14px}#t2 .t2-bottom{padding:8px 10px}#t2 .t2-hint{font-size:13px}}
 </style>
 </head>
-<body data-build="0536a">
+<body data-build="0537a">
 <div id="app">
 
 
@@ -1053,7 +1053,7 @@ if(inp&&!inp.value){var c=localStorage.getItem('anomaly-room');if(c)inp.value=c;
 var lobbyKey='';
 function handleLobbyVoice(){
 if(!cap()||!inRoom()||document.body.dataset.screen!=='lobby')return;
-var k=roomCode();if(!k||lobbyKey===k)return;lobbyKey=k;playVoice('volt_lobby.mp3');
+var k=roomCode();if(!k||lobbyKey===k)return;lobbyKey=k;playVoice('volt_lobby.mp3?v=0537a');
 }
 setInterval(function(){refreshWidget();prefillRoom();handleMute();handleWaitingLabels();handleBrief();handleLobbyVoice();handleTask2Voice();watchdog();},700);
 })();
