@@ -296,11 +296,9 @@ function showMediaBtn(text,fn){if(!els.media)return;els.media.hidden=false;els.m
 function scheduleMedia(src,at,key){
 stopMedia();mediaKey=key;mediaRetries=0;
 video.muted=!cap();
-video.onloadedmetadata=function(){
-// Капитан всегда смотрит инструкцию целиком с начала: звук идёт только у него, команда слушает его.
-// Игрок без звука догоняет общее время — присоединяется к тому месту, где уже смотрит капитан.
-if(cap()){try{video.currentTime=0;}catch(e){}return;}
-const offset=Math.max(0,(Date.now()-at)/1000);if(offset>0.5&&video.duration)try{video.currentTime=Math.min(offset,Math.max(0,video.duration-0.1));}catch(e){}};
+// Как в танце: перемотки нет ни у капитана, ни у игрока. Капитан смотрит инструкцию
+// целиком с начала, игрок — тоже со своего места. Раньше игрока «догоняли» по общему
+// времени, и при медленной загрузке ролик прыгал в конец — вместо инструкции чёрный экран.
 video.onerror=function(){
 if(!active||mediaKey!==key||!video)return;
 if(mediaRetries<2){mediaRetries++;status('Повторная загрузка видео…');setTimeout(function(){if(!active||mediaKey!==key||!video)return;try{video.src=src;video.load();}catch(e){}beginPlay();},1500);return;}
@@ -309,7 +307,7 @@ if(cap())showMediaBtn('Продолжить →',function(){introDone();});
 };
 video.onended=function(){if(!active||mediaKey!==key||!cap()||!task)return;if((task.stage||'')==='intro')introDone();};
 video.src=src;
-const beginPlay=function(){
+const playNow=function(){
 if(!active||mediaKey!==key||!video)return;
 const p=video.play();
 if(!p||!p.then){status('');hideMediaBtn();return;}
@@ -319,6 +317,16 @@ video.muted=true;video.play().catch(function(){});
 status('');
 if(cap())showMediaBtn('🔊 Нажмите, чтобы включить звук',function(){if(video)video.muted=false;});
 });
+};
+const beginPlay=function(){
+if(!active||mediaKey!==key||!video)return;
+// Ждём первый кадр, как в танце и в «Химерах»: без него телефон показывает чёрный экран.
+if(video.readyState>=2){playNow();return;}
+status('Загружаем видео…');
+let fired=false;
+const once=function(){if(fired)return;fired=true;video.removeEventListener('loadeddata',once);if(!active||mediaKey!==key||!video)return;playNow();};
+video.addEventListener('loadeddata',once);
+setTimeout(function(){if(fired)return;fired=true;video.removeEventListener('loadeddata',once);if(!active||mediaKey!==key||!video)return;playNow();},15000);
 };
 video.onclick=beginPlay;
 const delay=at-Date.now();
