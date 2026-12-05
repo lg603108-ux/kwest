@@ -723,7 +723,7 @@ task05:[{id:'hint',get:function(n){return num(n.hintLevel);},p:function(v){retur
 task06:[{id:'hint',get:function(n){return num(n.hintOrder)+num(n.hintWord);},p:P_HINT,w:'подсказка'},
         {id:'tries',get:function(n){return num(n.attemptsOrder)+num(n.attemptsWord);},p:P_ERR,w:'ошибка'},
         {id:'reps',get:function(n){return num(n.replayClearedAt);},p:P_REPLAY,w:'повтор',stamp:true}],
-task07:[{id:'fails',get:function(n){return num((n.result||{}).failed);},p:P_ERR,w:'ошибка'}],
+// Задание 7 штрафов не имеет: только 100 при входе в лабораторию (решение автора 05.12.2026).
 task08:[{id:'hint',get:function(n){return num(n.hintLevel);},p:P_HINT,w:'подсказка'},
         {id:'tries',get:function(n){return num(n.attempts);},p:P_ERR,w:'ошибка'},
         {id:'reps',get:function(n){return num(n.replayClearedAt);},p:P_REPLAY,w:'повтор',stamp:true},
@@ -747,9 +747,10 @@ function ledger(){
     list.forEach(function(k){
       var key=name+':'+k.id,v=k.get(n),prev=seen[key];
       if(prev===undefined){seen[key]=v;return;}
-      // Счётчик уменьшился — значит начался новый раунд/участок и задание обнулило поле.
-      // Считаем накопленное в нём заново, иначе ошибки нового раунда терялись.
-      if(v<prev)prev=0;
+      // Счётчик уменьшился — значение сброшено новым раундом/этапом.
+      // Принимаем новое значение за базу и прибавки не начисляем: раньше остаток
+      // считался заново, и переход «порядок → слово» съедал лишние 15.
+      if(v<prev){seen[key]=v;return;}
       if(v>prev){
         // «Помощь Вольта» дороже обычной подсказки, поэтому каждая прибавленная ступень
         // оценивается отдельно: prev+1, prev+2, ...
@@ -812,11 +813,13 @@ function doneTask(name){
   var ph=phase();
   if(name==='task01')return ph==='result'||/^task\d\d$/.test(ph);
   var n=node(name);if(!n)return false;
-  if(name==='task07')return num(n.round)>=9||(ph==='task08'||ph==='task09'||ph==='task10');
+  if(name==='task07')return ph==='task08'||ph==='task09'||ph==='task10';
   return n.stage==='done'||n.completed===true||num(n.completedAt)>0;
 }
 // Штрафы: у остальных заданий они уже накоплены в комнате, у задания 10 — только по счётчикам.
 function penaltyOf(name){
+  // Задание 7 штрафов не начисляет вовсе (решение автора 05.12.2026).
+  if(name==='task07')return 0;
   var n=node(name),p=num(pen[name]);
   // Своя копия счёта может отставать (капитан ошибся — записал штраф в комнату).
   // Берём большее: тогда цифра одинаковая у всех устройств.
@@ -839,7 +842,7 @@ function earnedOf(name){
   // и исправился. Число засчитанных раундов капитан пишет в поле right.
   if(name==='task03')return Math.min(100,Math.max(0,num(n.right)))*10;
   if(doneTask(name))return 100;
-  if(name==='task03'||name==='task04'||name==='task07'){
+  if(name==='task04'){
     var r=Math.max(0,Math.min(9,num(n.round)));
     return r*10;
   }
@@ -855,14 +858,18 @@ function earnedOf(name){
   // код принят / город восстановлен. Сотня должна быть видна здесь же.
   if(name==='task02'&&String(n.stage||'')==='reveal')return 100;
   if(name==='task10'&&String(n.stage||'')==='city')return 100;
-  // Остальные (танец, код ядра) — сотня в момент завершения.
+  // Остальные (танец, код ядра, прорыв) — сотня в момент завершения:
+  // у прорыва это вход в лабораторию (переход к заданию 8).
   return 0;
 }
 function scoreOf(name){
   if(!node(name)&&name!=='task01')return 0;
   // Штраф идущего задания уменьшает общий импульс сразу: после обороны 100
   // подсказка даёт 85, а сотня добавится по завершении.
-  return Math.min(100,earnedOf(name)-Math.round(penaltyOf(name)));
+  var sc=Math.min(100,earnedOf(name)-Math.round(penaltyOf(name)));
+  // Пройденное задание ниже нуля не уходит: долг не переходит на другие задания.
+  if(doneTask(name)&&sc<0)sc=0;
+  return sc;
 }
 function totals(){
   var out={total:0,max:ORDER.length*100,parts:[]};

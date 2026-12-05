@@ -155,10 +155,12 @@ if(els.start)els.start.disabled=true;
 write({stage:'intro',startsAt:now()+1200,playbackId:1,playing:true,pausedAt:0,fullViewed:false,codeDraft:'',attempts:0,hintLevel:0,codeAccepted:false,completedAt:0})
 .catch(function(){if(els.start)els.start.disabled=false;});
 }
+// Первый показ записи — без штрафа. Отметку «пересмотр» ставит только
+// настоящий повтор: «Посмотреть ещё раз» и «В начало».
 function startView(){
 if(!cap()||!task||task.stage!=='intro')return;
 if(els.show)els.show.disabled=true;
-write({stage:'view',startsAt:now()+1200,playbackId:(+task.playbackId||0)+1,playing:true,pausedAt:0,replayClearedAt:Date.now()})
+write({stage:'view',startsAt:now()+1200,playbackId:(+task.playbackId||0)+1,playing:true,pausedAt:0})
 .catch(function(){if(els.show)els.show.disabled=false;});
 }
 function viewDone(){

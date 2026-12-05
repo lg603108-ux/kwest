@@ -26,7 +26,7 @@ let tickTimer=null,mediaTimer=null,wdTimer=null,startTimer=null,mediaStage='',me
 // Поправка часов: время берём по серверу Firebase, иначе у телефонов оно расходится на секунды
 // и игроки не могут начать танец одновременно.
 let tOff=0,offRef=null;let curSrc='';
-let picked=-1,kbOpen=false,localHintOrder=0,localHintWord=0,localOrderAt=0,localFailWordAt=0,lastSubmit=0,cardKey='',slotKey='',shuffling=false,voiceOrderLvl=0,voiceWordLvl=0;
+let picked=-1,kbOpen=false,localHintOrder=0,localHintWord=0,localOrderAt=0,localFailWordAt=0,lastSubmit=0,cardKey='',slotKey='',shuffling=false,voiceOrderLvl=0,voiceWordLvl=0,hintOrderHidden=false;
 // Тихая фоновая музыка (тот же трек, что в заданиях 4 и 5) — на сборке порядка, вводе слова и финале.
 // Правило автора (10.11): на этапах, где нет видео со звуком, играет тихая фоновая музыка; на самом
 // танце музыки НЕТ — либо звук танца (капитан), либо тишина (остальные).
@@ -57,7 +57,7 @@ function stopMusic(){if(musicOn||music){musicOn=false;try{music.pause();}catch(e
 // --- монтаж ---
 function mount(container){
 if(root)unmount();
-active=true;mediaStage='';mediaKey='';mediaRetries=0;pbKey='';hintKey='';resKey='';advKey='';picked=-1;kbOpen=false;localHintOrder=0;localHintWord=0;localOrderAt=0;localFailWordAt=0;cardKey='';slotKey='';shuffling=false;
+active=true;mediaStage='';mediaKey='';mediaRetries=0;pbKey='';hintKey='';resKey='';advKey='';picked=-1;kbOpen=false;localHintOrder=0;localHintWord=0;localOrderAt=0;localFailWordAt=0;cardKey='';slotKey='';shuffling=false;hintOrderHidden=false;
 stopMedia();
 try{if(window.__stopQuestAudio)window.__stopQuestAudio();}catch(e){}
 // Пролог и улица: при переходе в задание 6 их звук оставался у всех, кроме капитана
@@ -146,9 +146,11 @@ els.start.disabled=true;
 write({stage:'intro',startsAt:now(),playbackId:1,playing:true,pausedAt:0,watched:false,orderAccepted:false,wordAccepted:false,attemptsOrder:0,attemptsWord:0,hintOrder:0,hintWord:0,selected:['','','','','',''],shuffle:null,completed:false})
 .catch(function(){if(els.start)els.start.disabled=false;});
 }
+// Первый показ танца — без штрафа. Отметку «пересмотр» ставит только
+// настоящий повтор: кнопка «В начало», «Пересмотреть танец» и запрос команды.
 function introDone(){
 if(!cap()||!task||task.stage!=='intro')return;
-write({stage:'dance',startsAt:now()+1200,playbackId:(+task.playbackId||0)+1,playing:true,pausedAt:0,watched:false,replayClearedAt:Date.now()}).catch(function(){});
+write({stage:'dance',startsAt:now()+1200,playbackId:(+task.playbackId||0)+1,playing:true,pausedAt:0,watched:false}).catch(function(){});
 }
 function togglePlay(){
 if(!cap()||!task||task.stage!=='dance'||!video)return;
@@ -182,6 +184,7 @@ function onVideoEnded(){
 if(!active||!task||!video)return;
 if(cap()&&task.stage==='intro'){introDone();return;}
 if(cap()&&task.stage==='dance'){
+hintOrderHidden=false;
 write({stage:'order',watched:true,playing:false,pausedAt:0}).catch(function(){});
 }
 }
@@ -196,12 +199,12 @@ for(let i=ids.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=
 write({shuffle:ids}).catch(function(){}).then(function(){shuffling=false;},function(){shuffling=false;});
 }
 function selected(){const s=task&&task.selected;return Array.isArray(s)?s.slice(0,6):['','','','','',''];}
-// Подсказка исчезает, как только начали исправлять порядок (просьба автора 10.11):
-// иначе она перекрывает кнопки с движениями.
+// Подсказка исчезает, как только начали исправлять порядок (просьба автора 10.11),
+// но отметка «подсказка уже была» остаётся в базе: иначе каждое следующее неверное
+// «Проверить порядок» снова считалось первой подсказкой (−15 вместо −8).
 function hideHint(){
-localHintOrder=0;
+localHintOrder=0;hintOrderHidden=true;
 if(!active||!task)return;
-if((+task.hintOrder||0)>0)write({hintOrder:0}).catch(function(){});
 render();
 }
 function onCardClick(e){
@@ -240,13 +243,15 @@ if(sel.indexOf('')>=0)return;
 lastSubmit=Date.now();
 const ok=ORDER.every(function(id,i){return sel[i]===id;});
 if(ok){
-localHintOrder=0;
-write({orderAccepted:true,stage:'word',hintOrder:0}).catch(function(){});
+localHintOrder=0;hintOrderHidden=true;
+write({orderAccepted:true,stage:'word'}).catch(function(){});
 playSfx('sfx_ui_confirm.mp3',.55);
 }else{
-localHintOrder=Math.min(3,localHintOrder+1);localOrderAt=Date.now();
+localHintOrder=Math.min(1,localHintOrder+1);localOrderAt=Date.now();hintOrderHidden=false;
 setTimeout(function(){if(active)localHintOrder=0;},6000);
-write({attemptsOrder:(+task.attemptsOrder||0)+1,hintOrder:Math.min(3,(+task.hintOrder||0)+1)}).catch(function(){});
+// Подсказка при выставлении порядка одна: первая ошибка даёт −15 (подсказка),
+// дальнейшие неверные попытки — только −8 каждая.
+write({attemptsOrder:(+task.attemptsOrder||0)+1,hintOrder:Math.min(1,(+task.hintOrder||0)+1)}).catch(function(){});
 playSfx('sfx_ui_error.mp3',.5);
 }
 }
@@ -352,8 +357,8 @@ if(lvl>0)els.hintWordText.textContent=HINT_WORD[Math.min(3,lvl)];
 if(lvl>0&&lvl!==voiceWordLvl){voiceWordLvl=lvl;if(window.playHintVoice)window.playHintVoice('t06_word'+lvl,.92);}else if(!lvl)voiceWordLvl=0;
 }else els.hintWord.hidden=true;
 if(inOrder){
-const lvl=Math.min(3,Math.max(+task.hintOrder||0,localHintOrder));
-els.hintOrder.hidden=!(c&&lvl>0);
+const lvl=Math.min(1,Math.max(+task.hintOrder||0,localHintOrder));
+els.hintOrder.hidden=!(c&&lvl>0&&!hintOrderHidden);
 if(lvl>0){
 if(lvl!==voiceOrderLvl){voiceOrderLvl=lvl;if(window.playHintVoice)window.playHintVoice('t06_order'+lvl,.92);}
 els.hintOrderLabel.textContent='Подсказка '+lvl;
